@@ -111,6 +111,10 @@ type Profile struct {
 	DNSType    string
 	DNSEdns    int
 	DNSWindow  int
+	DNSPolls   int
+	DNSSockets int
+	DNSRTOMax  int
+	DNSEarly   bool
 	Order      int
 	Expires    string
 	Dashboard  bool
@@ -431,6 +435,10 @@ func readProfile(s *uci.Section) Profile {
 		DNSType:    oneOf(strings.ToLower(s.Get("dns_type", "auto")), "auto", "auto", "txt", "null", "cname", "https", "svcb", "dnskey", "a", "aaaa", "ns", "mx", "srv"),
 		DNSEdns:    n(s, "dns_edns", 1400, 512, 4096),
 		DNSWindow:  n(s, "dns_kcp_window", 512, 32, 4096),
+		DNSPolls:   n(s, "dns_polls", 1, 0, 4),
+		DNSSockets: n(s, "dns_sockets", 4, 1, 16),
+		DNSRTOMax:  n(s, "dns_rto_max", 0, 0, 60000),
+		DNSEarly:   b(s, "dns_early_resend", true),
 		Order:      n(s, "order", 0, 0, 100000),
 		Expires:    strings.TrimSpace(s.Get("expires", "")),
 		Dashboard:  b(s, "dashboard", true),

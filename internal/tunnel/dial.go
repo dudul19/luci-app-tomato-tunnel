@@ -167,7 +167,11 @@ func (d *Dialer) Dial(ctx context.Context) (net.Conn, *Info, error) {
 		}
 		c = st
 		info.Target = "slowdns " + p.DNSDomain
-		d.Log.Infof("dns", "SlowDNS stream opened (NS %s)", p.DNSDomain)
+		if s.FirstStream() {
+			d.Log.Infof("dns", "SlowDNS stream opened (NS %s)", p.DNSDomain)
+		} else {
+			d.Log.Debugf("dns", "SlowDNS stream opened (NS %s)", p.DNSDomain)
+		}
 	} else {
 		host, port := p.Host, p.Port
 		if p.Proxy != "" {
@@ -281,7 +285,7 @@ func (d *Dialer) slowDNS(ctx context.Context) (*SlowDNS, error) {
 	if d.dns != nil && !d.dns.Closed() {
 		return d.dns, nil
 	}
-	s, err := NewSlowDNS(ctx, d.P.DNSDomain, d.P.DNSPubkey, d.effectiveResolver(), d.P.DNSType, d.dnsType, SlowDNSTune{EDNS: d.P.DNSEdns, Window: d.P.DNSWindow}, d.netDialer(), d.Log)
+	s, err := NewSlowDNS(ctx, d.P.DNSDomain, d.P.DNSPubkey, d.effectiveResolver(), d.P.DNSType, d.dnsType, SlowDNSTune{EDNS: d.P.DNSEdns, Window: d.P.DNSWindow, Polls: d.P.DNSPolls, Sockets: d.P.DNSSockets, RTOMax: d.P.DNSRTOMax, NoEarly: !d.P.DNSEarly}, d.netDialer(), d.Log)
 	if err != nil {
 		return nil, err
 	}

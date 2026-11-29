@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dudul19/tomato-tunnel/internal/logx"
@@ -26,13 +27,23 @@ type SlowDNS struct {
 	kcp   *kcp.UDPSession
 	sess  *smux.Session
 	once  sync.Once
+
+	streams atomic.Int64
 }
+
+// FirstStream reports whether this is the first stream opened on the session
+// (later ones, e.g. one per Xray connection, are only logged at debug level).
+func (s *SlowDNS) FirstStream() bool { return s.streams.Add(1) == 1 }
 
 var autoTypes = []uint16{slowdns.RRTypeTXT, slowdns.RRTypeNULL, slowdns.RRTypeCNAME, slowdns.RRTypeHTTPS, slowdns.RRTypeSVCB, slowdns.RRTypeDNSKEY}
 
 type SlowDNSTune struct {
-	EDNS   int
-	Window int
+	EDNS    int
+	Window  int
+	Polls   int
+	Sockets int
+	RTOMax  int
+	NoEarly bool
 }
 
 const DefaultKCPWindow = 512
@@ -119,6 +130,18 @@ func newSlowDNS(ctx context.Context, domain, pubkeyHex, resolver string, qtype u
 		remote = ua
 		lc := net.ListenConfig{Control: nd.Control}
 		pconn, err = lc.ListenPacket(ctx, "udp", ":0")
+		if err == nil && tune.Sockets > 1 {
+			conns := []net.PacketConn{pconn}
+			for len(conns) < tune.Sockets {
+				c, e := lc.ListenPacket(ctx, "udp", ":0")
+				if e != nil {
+					break
+				}
+				conns = append(conns, c)
+			}
+			pconn = slowdns.NewMultiPacketConn(conns)
+			log.Infof("slowdns", "SlowDNS %d UDP sockets", len(conns))
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("SlowDNS resolver %q: %v", resolver, err)
@@ -128,7 +151,7 @@ func newSlowDNS(ctx context.Context, domain, pubkeyHex, resolver string, qtype u
 	if addr && (edns == 0 || edns == slowdns.DefaultEDNS) {
 		edns = addrEDNS
 	}
-	pconn = slowdns.NewDNSPacketConn(pconn, remote, name, qtype, edns)
+	pconn = slowdns.NewDNSPacketConnPolls(pconn, remote, name, qtype, edns, tune.Polls)
 
 	conn, err := kcp.NewConn2(remote, nil, 0, 0, pconn)
 	if err != nil {
@@ -151,6 +174,14 @@ func newSlowDNS(ctx context.Context, domain, pubkeyHex, resolver string, qtype u
 		}
 	}
 	conn.SetWindowSize(win, win)
+	if tune.NoEarly {
+		conn.SetEarlyRetransmit(false)
+		log.Infof("slowdns", "SlowDNS KCP early retransmit off")
+	}
+	if tune.RTOMax > 0 {
+		conn.SetMaxRTO(tune.RTOMax)
+		log.Infof("slowdns", "SlowDNS KCP RTO max %d ms", tune.RTOMax)
+	}
 	conn.SetMtu(mtu)
 
 	type res struct {
@@ -194,6 +225,9 @@ func newSlowDNS(ctx context.Context, domain, pubkeyHex, resolver string, qtype u
 		return nil, fmt.Errorf("SlowDNS smux: %v", err)
 	}
 	log.Okf("slowdns", "SlowDNS session up (NS %s, type %s, resolver %s)", domain, slowdns.TypeName(qtype), r)
+	if tune.Polls > 0 {
+		log.Infof("slowdns", "SlowDNS extra polls %d per answer", tune.Polls)
+	}
 	sd := &SlowDNS{QType: qtype, pconn: pconn, kcp: conn, sess: sess}
 	if OnSession != nil {
 		go OnSession(sd, log)

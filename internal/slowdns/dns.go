@@ -41,12 +41,24 @@ type DNSPacketConn struct {
 	stats    Stats
 	flight   *flight
 
+	extra     int
+	boost     *flight
+	in        chan inPacket
+	done      chan struct{}
+	closeOnce sync.Once
+
 	*turbotunnel.QueuePacketConn
 }
 
 const DefaultEDNS = 1400
 
 func NewDNSPacketConn(transport net.PacketConn, addr net.Addr, domain dns.Name, qtype uint16, edns int) *DNSPacketConn {
+	return NewDNSPacketConnPolls(transport, addr, domain, qtype, edns, 0)
+}
+
+// NewDNSPacketConnPolls is NewDNSPacketConn with extra polls per data answer
+// (see setExtraPolls).
+func NewDNSPacketConnPolls(transport net.PacketConn, addr net.Addr, domain dns.Name, qtype uint16, edns, extraPolls int) *DNSPacketConn {
 	if qtype == 0 {
 		qtype = dns.RRTypeTXT
 	}
@@ -64,6 +76,7 @@ func NewDNSPacketConn(transport net.PacketConn, addr net.Addr, domain dns.Name, 
 		flight:          newFlight(),
 		QueuePacketConn: turbotunnel.NewQueuePacketConn(clientID, 0),
 	}
+	c.setExtraPolls(extraPolls)
 	go func() {
 		err := c.recvLoop(transport)
 		if err != nil {
@@ -186,13 +199,26 @@ func (c *DNSPacketConn) recvLoop(transport net.PacketConn) error {
 				break
 			}
 			any = true
-			c.QueuePacketConn.QueueIncoming(p, addr)
+			if c.in != nil {
+				select {
+				case c.in <- inPacket{p, addr}:
+				default:
+				}
+			} else {
+				c.QueuePacketConn.QueueIncoming(p, addr)
+			}
 		}
 
+		if c.boost != nil {
+			c.boost.answered()
+			c.stats.Cap.Store(int64(c.boost.limit()))
+		}
 		if any {
-			select {
-			case c.pollChan <- struct{}{}:
-			default:
+			for i := 0; i <= c.extra; i++ {
+				select {
+				case c.pollChan <- struct{}{}:
+				default:
+				}
 			}
 		}
 	}
@@ -319,6 +345,9 @@ func (c *DNSPacketConn) sendLoop(transport net.PacketConn, addr net.Addr) error 
 		}
 		pollTimer.Reset(pollDelay)
 
+		if c.boost != nil {
+			c.boost.wait()
+		}
 		err := c.send(transport, p, addr)
 		if err != nil {
 			log.Printf("send: %v", err)
@@ -385,15 +414,73 @@ const (
 )
 
 type flight struct {
-	mu   sync.Mutex
-	sent []time.Time
-	cap  float64
-	cut  time.Time
-	wake chan struct{}
+	mu       sync.Mutex
+	sent     []time.Time
+	cap      float64
+	min, max float64
+	ssthresh float64
+	cut      time.Time
+	wake     chan struct{}
 }
 
 func newFlight() *flight {
-	return &flight{cap: flightStart, wake: make(chan struct{}, 1)}
+	return &flight{cap: flightStart, min: flightMin, max: flightMax, wake: make(chan struct{}, 1)}
+}
+
+const (
+	boostStart = 64
+	boostMin   = 32
+	boostMax   = 512
+)
+
+func newBoostFlight() *flight {
+	return &flight{cap: boostStart, min: boostMin, max: boostMax, ssthresh: boostMax, wake: make(chan struct{}, 1)}
+}
+
+// setExtraPolls makes every answer that carries data trigger n more polls,
+// so more queries stay in flight (like the HTTP Custom client). The number in
+// flight starts at 64, grows while answers come back and shrinks when queries
+// go unanswered. n = 0 keeps the standard dnstt behaviour.
+func (c *DNSPacketConn) setExtraPolls(n int) {
+	if n <= 0 {
+		return
+	}
+	if n > 4 {
+		n = 4
+	}
+	c.extra = n
+	c.boost = newBoostFlight()
+	c.pollChan = make(chan struct{}, 64)
+	c.in = make(chan inPacket, inQueueSize)
+	c.done = make(chan struct{})
+}
+
+// inQueueSize: with extra polls the answers arrive in bursts larger than the
+// 128-packet turbotunnel receive queue, which drops the excess silently.
+const inQueueSize = 2048
+
+type inPacket struct {
+	p    []byte
+	addr net.Addr
+}
+
+func (c *DNSPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	if c.in == nil {
+		return c.QueuePacketConn.ReadFrom(p)
+	}
+	select {
+	case pkt := <-c.in:
+		return copy(p, pkt.p), pkt.addr, nil
+	case <-c.done:
+		return 0, nil, &net.OpError{Op: "read", Net: "dns", Err: net.ErrClosed}
+	}
+}
+
+func (c *DNSPacketConn) Close() error {
+	if c.done != nil {
+		c.closeOnce.Do(func() { close(c.done) })
+	}
+	return c.QueuePacketConn.Close()
 }
 
 func (f *flight) limit() int {
@@ -414,8 +501,11 @@ func (f *flight) expire(now time.Time) {
 	if now.Sub(f.cut) > flightTimeout {
 		f.cut = now
 		f.cap *= 0.85
-		if f.cap < flightMin {
-			f.cap = flightMin
+		if f.cap < f.min {
+			f.cap = f.min
+		}
+		if f.ssthresh > 0 {
+			f.ssthresh = f.cap
 		}
 	}
 }
@@ -425,9 +515,13 @@ func (f *flight) answered() {
 	if len(f.sent) > 0 {
 		f.sent = f.sent[1:]
 	}
-	f.cap += 1 / f.cap
-	if f.cap > flightMax {
-		f.cap = flightMax
+	if f.cap < f.ssthresh {
+		f.cap++
+	} else {
+		f.cap += 1 / f.cap
+	}
+	if f.cap > f.max {
+		f.cap = f.max
 	}
 	f.mu.Unlock()
 	select {

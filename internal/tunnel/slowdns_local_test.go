@@ -55,9 +55,13 @@ func TestSlowDNSLocal(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 
 	{
-		for _, rt := range []string{"txt", "aaaa"} {
+		for _, c := range []struct {
+			rt    string
+			polls int
+		}{{"txt", 0}, {"aaaa", 0}, {"https", 0}, {"https", 2}, {"txt", 2}} {
+			rt := c.rt
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-			s, err := NewSlowDNS(ctx, "t.test", pubHex, addr, rt, 0, SlowDNSTune{}, &net.Dialer{}, logx.New("", 10, false))
+			s, err := NewSlowDNS(ctx, "t.test", pubHex, addr, rt, 0, SlowDNSTune{Polls: c.polls}, &net.Dialer{}, logx.New("", 10, false))
 			if err != nil {
 				cancel()
 				t.Fatalf("%s: %v", rt, err)
@@ -75,7 +79,7 @@ func TestSlowDNSLocal(t *testing.T) {
 			if n != size {
 				t.Fatalf("%s: got %d bytes (%v)", rt, n, err)
 			}
-			t.Logf("%-4s: 1 MB in %v", rt, d.Round(time.Millisecond))
+			t.Logf("%-5s polls %d: 1 MB in %v", rt, c.polls, d.Round(time.Millisecond))
 		}
 	}
 }

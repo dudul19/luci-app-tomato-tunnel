@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.7.6**, in short.
+Every feature up to **version 1.7.7**, in short.
 
 ## Contents
 
@@ -55,8 +55,8 @@ opkg print-architecture  # OpenWrt 23.05 and 24.10
 2. Install:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.6_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.7.6_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.7_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.7.7_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Open **Services › Tomato Tunnel**.
@@ -102,6 +102,13 @@ Fields:
   - **Record type**: Automatic tries each type. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX and SRV. Some carrier DNS only passes some types; HTTPS carries the most data per answer, A and AAAA the least.
   - **Resolver**: **Auto** = the DNS the operator gave the modem or phone this account goes out through (for operators that block public DNS, such as XL OPOK), Cloudflare DoH, or a custom one (`1.2.3.4`, `1.2.3.4:53`, `https://…`, `dot:host:853`).
   - **EDNS0 size** (512–4096, default 1400) and **KCP window** (default 512): leave them unless the server's seller says otherwise.
+  - **Speed** (since 1.7.7, nothing to set): queries go out over 4 UDP ports and each answer with data asks for one more, so more queries are on the way at once. Some carriers (seen on XL) slow down every single UDP flow; spread over 4 ports the download was about twice as fast in tests (7 → 13 Mbps on HTTPS). To go back to the old way for one account (`pN` = the account, see `uci show tomato-tunnel`):
+    ```sh
+    uci set tomato-tunnel.pN.dns_polls=0      # extra queries per answer, 0–4 (default 1)
+    uci set tomato-tunnel.pN.dns_sockets=1    # UDP ports, 1–16 (default 4)
+    uci commit tomato-tunnel
+    ```
+    More than the default did not help in tests and made the connection less steady.
 
 Old Dropbear servers: **Settings › Network › SSH compatibility** (Auto handles them).
 
@@ -420,7 +427,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 
 **Page looks old after an update**: refresh with Ctrl+Shift+R, or clear the browser cache on a phone.
 
-**SlowDNS connects but there is no internet, or it is very slow**: try another resolver (Custom) and the HTTPS record type. A and AAAA carry little data per answer, so they are the slowest.
+**SlowDNS connects but there is no internet, or it is very slow**: try another resolver (Custom) and the HTTPS record type. A and AAAA carry little data per answer, so they are the slowest. If it got slower after 1.7.7 on your network, set `dns_sockets=1` and `dns_polls=0` for that account (see section 5).
 
 **Xray with payload: "server answered … not 101"**: turn on Enhanced, or check Bug host, Path and Host header.
 
@@ -444,6 +451,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 | 1.7.4 | Start and Save work while another LuCI change waits for Apply confirmation (OpenWrt 24.10) |
 | 1.7.5 | Router traffic (speedtest, opkg, curl on the router) goes through the tunnel too, Settings › Network › Router traffic through the tunnel |
 | 1.7.6 | Change IP on HiLink modems (E3372, Orbit) reads the operator IP from the modem, waits for the public IP to come back; guide section 10 with range examples and common mistakes |
+| 1.7.7 | SlowDNS about twice as fast on carriers that slow down each UDP flow (queries over 4 UDP ports, one extra query per answer), the log shows "SlowDNS stream opened" once per connection instead of once per Xray connection, debug statistics no longer end up in the release build |
 
 ---
 

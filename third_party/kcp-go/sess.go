@@ -475,6 +475,27 @@ func (s *UDPSession) SetAckHold(ms int) {
 	s.kcp.ackHold = uint32(ms)
 }
 
+// SetMaxRTO caps the retransmission timeout in ms, for the smoothed RTO and
+// the per-segment backoff after losses (0 = no cap).
+func (s *UDPSession) SetMaxRTO(ms int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ms < 0 {
+		ms = 0
+	}
+	s.kcp.maxRTO = uint32(ms)
+}
+
+// SetEarlyRetransmit turns the early retransmit on or off. It resends a
+// segment as soon as a later one is acknowledged while the window is full;
+// on paths that reorder packets (several DNS resolvers or source ports) that
+// resends segments that were not lost.
+func (s *UDPSession) SetEarlyRetransmit(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kcp.noEarlyRetrans = !on
+}
+
 func (s *UDPSession) SetNoDelay(nodelay, interval, resend, nc int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

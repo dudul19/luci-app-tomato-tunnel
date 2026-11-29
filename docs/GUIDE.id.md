@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.7.6**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Semua fitur sampai **versi 1.7.7**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -55,8 +55,8 @@ opkg print-architecture  # OpenWrt 23.05 dan 24.10
 2. Pasang:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.6_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.7.6_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.7_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.7.7_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Buka **Services › Tomato Tunnel**.
@@ -102,6 +102,13 @@ Kolom:
   - **Record type**: Automatic mencoba tiap jenis. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX, dan SRV. Sebagian DNS operator hanya meloloskan jenis tertentu; HTTPS membawa data paling banyak per jawaban, A dan AAAA paling sedikit.
   - **Resolver**: **Auto** = DNS yang diberikan operator ke modem atau HP yang dipakai akun ini (untuk operator yang memblokir DNS publik, seperti XL OPOK), Cloudflare DoH, atau isi sendiri (`1.2.3.4`, `1.2.3.4:53`, `https://…`, `dot:host:853`).
   - **EDNS0 size** (512–4096, bawaan 1400) dan **KCP window** (bawaan 512): biarkan, kecuali penjual server bilang lain.
+  - **Kecepatan** (sejak 1.7.7, tidak perlu diatur): query dikirim lewat 4 port UDP, dan tiap jawaban yang berisi data meminta satu query tambahan, jadi lebih banyak query berjalan sekaligus. Sebagian operator (terlihat di XL) memperlambat setiap aliran UDP; dengan 4 port, download di tes sekitar 2× lebih cepat (7 → 13 Mbps dengan HTTPS). Untuk kembali ke cara lama di satu akun (`pN` = akunnya, lihat `uci show tomato-tunnel`):
+    ```sh
+    uci set tomato-tunnel.pN.dns_polls=0      # query tambahan per jawaban, 0–4 (bawaan 1)
+    uci set tomato-tunnel.pN.dns_sockets=1    # jumlah port UDP, 1–16 (bawaan 4)
+    uci commit tomato-tunnel
+    ```
+    Angka di atas bawaan tidak lebih cepat di tes, malah koneksi jadi kurang stabil.
 
 Server Dropbear lama: **Settings › Network › SSH compatibility** (Auto sudah menanganinya).
 
@@ -420,7 +427,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 
 **Tampilan masih lama setelah update**: refresh dengan Ctrl+Shift+R, atau hapus cache browser di HP.
 
-**SlowDNS tersambung tapi tidak ada internet, atau sangat lambat**: coba resolver lain (Custom) dan jenis record HTTPS. A dan AAAA membawa sedikit data per jawaban, jadi paling lambat.
+**SlowDNS tersambung tapi tidak ada internet, atau sangat lambat**: coba resolver lain (Custom) dan jenis record HTTPS. A dan AAAA membawa sedikit data per jawaban, jadi paling lambat. Kalau setelah 1.7.7 malah lebih lambat di jaringanmu, set `dns_sockets=1` dan `dns_polls=0` untuk akun itu (lihat bagian 5).
 
 **Xray dengan payload: "server answered … not 101"**: nyalakan Enhanced, atau cek Bug host, Path, dan Host header.
 
@@ -444,6 +451,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 | 1.7.4 | Start dan Save tetap jalan saat ada perubahan LuCI lain yang menunggu konfirmasi Apply (OpenWrt 24.10) |
 | 1.7.5 | Trafik router sendiri (speedtest, opkg, curl di router) ikut lewat tunnel, Settings › Network › Router traffic through the tunnel |
 | 1.7.6 | Change IP di modem HiLink (E3372, Orbit) membaca IP operator dari modem, menunggu IP publik kembali; panduan bagian 10 dengan contoh rentang dan salah setting |
+| 1.7.7 | SlowDNS sekitar 2× lebih cepat di operator yang memperlambat tiap aliran UDP (query lewat 4 port UDP, satu query tambahan per jawaban), log menampilkan "SlowDNS stream opened" sekali per koneksi, bukan sekali per koneksi Xray, statistik debug tidak lagi ikut di build rilis |
 
 ---
 

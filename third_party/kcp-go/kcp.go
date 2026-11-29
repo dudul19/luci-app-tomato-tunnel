@@ -136,6 +136,8 @@ type KCP struct {
 	ssthresh                               uint32
 	rx_rttvar, rx_srtt                     int32
 	rx_rto, rx_minrto                      uint32
+	maxRTO                                 uint32 // 0 = IKCP_RTO_MAX, no segment cap
+	noEarlyRetrans                         bool   // skip early retransmit (reordered ACKs)
 	snd_wnd, rcv_wnd, rmt_wnd, cwnd, probe uint32
 	interval, ts_flush                     uint32
 	nodelay, updated                       uint32
@@ -394,7 +396,7 @@ func (kcp *KCP) update_ack(rtt int32) {
 		}
 	}
 	rto = uint32(kcp.rx_srtt) + _imax_(kcp.interval, uint32(kcp.rx_rttvar)<<2)
-	kcp.rx_rto = _ibound_(kcp.rx_minrto, rto, IKCP_RTO_MAX)
+	kcp.rx_rto = _ibound_(kcp.rx_minrto, rto, kcp.rtoMax())
 }
 
 func (kcp *KCP) shrink_buf() {
@@ -816,7 +818,7 @@ func (kcp *KCP) flush(ackOnly bool) uint32 {
 			segment.resendts = current + segment.rto
 			change++
 			fastRetransSegs++
-		} else if segment.fastack > 0 && newSegsCount == 0 { // early retransmit
+		} else if segment.fastack > 0 && newSegsCount == 0 && !kcp.noEarlyRetrans { // early retransmit
 			needsend = true
 			segment.fastack = 0
 			segment.rto = kcp.rx_rto
@@ -829,6 +831,9 @@ func (kcp *KCP) flush(ackOnly bool) uint32 {
 				segment.rto += kcp.rx_rto
 			} else {
 				segment.rto += kcp.rx_rto / 2
+			}
+			if kcp.maxRTO > 0 && segment.rto > kcp.maxRTO {
+				segment.rto = kcp.maxRTO
 			}
 			segment.fastack = 0
 			segment.resendts = current + segment.rto
@@ -1087,4 +1092,12 @@ func (kcp *KCP) ReleaseTX() {
 	}
 	kcp.snd_queue = nil
 	kcp.snd_buf = nil
+}
+
+// rtoMax is the upper bound for rx_rto: maxRTO when set, else IKCP_RTO_MAX.
+func (kcp *KCP) rtoMax() uint32 {
+	if kcp.maxRTO > 0 && kcp.maxRTO < IKCP_RTO_MAX {
+		return kcp.maxRTO
+	}
+	return IKCP_RTO_MAX
 }
