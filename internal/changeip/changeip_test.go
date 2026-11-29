@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHilink(t *testing.T) {
@@ -85,5 +86,46 @@ func TestHilink(t *testing.T) {
 		if got := matchPrefix(c.ip, []string{c.pre}); got != c.want {
 			t.Errorf("matchPrefix(%s, %s) = %v", c.ip, c.pre, got)
 		}
+	}
+}
+
+func TestHilinkWanIP(t *testing.T) {
+	st := "901"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/webserver/SesTokInfo":
+			io.WriteString(w, "<response><SesInfo>SessionID=abc</SesInfo><TokInfo>tok</TokInfo></response>")
+		case "/api/user/state-login":
+			io.WriteString(w, "<response><State>0</State></response>")
+		case "/api/monitoring/status":
+			io.WriteString(w, "<response><ConnectionStatus>"+st+"</ConnectionStatus><WanIPAddress>10.21.7.9</WanIPAddress></response>")
+		}
+	}))
+	defer srv.Close()
+	h := &Hilink{Addr: srv.URL}
+	if ip := h.WanIP(context.Background()); ip != "10.21.7.9" {
+		t.Fatalf("connected: got %q", ip)
+	}
+	st = "902"
+	if ip := h.WanIP(context.Background()); ip != "" {
+		t.Fatalf("disconnected: got %q", ip)
+	}
+}
+
+func TestWaitNewNeedsPublicIP(t *testing.T) {
+	defer func(f func(context.Context, string) string) { pubIP = f }(pubIP)
+	n := 0
+	pubIP = func(context.Context, string) string {
+		n++
+		if n < 3 {
+			return "" // link still coming up
+		}
+		return "182.6.1.2"
+	}
+	local := func() string { return "192.168.8.100" }
+	old := addrs{pub: "182.6.9.9", local: "192.168.8.100"}
+	got := waitNew(context.Background(), "", local, old, 20*time.Second)
+	if got.pub != "182.6.1.2" {
+		t.Fatalf("returned before the public IP was back: %+v", got)
 	}
 }

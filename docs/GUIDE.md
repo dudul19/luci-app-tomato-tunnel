@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.7.5**, in short.
+Every feature up to **version 1.7.6**, in short.
 
 ## Contents
 
@@ -55,8 +55,8 @@ opkg print-architecture  # OpenWrt 23.05 and 24.10
 2. Install:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.5_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.7.5_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.6_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.7.6_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Open **Services › Tomato Tunnel**.
@@ -200,17 +200,80 @@ Each modem needs its own interface (**Network › Interfaces**) with **Use defau
 | Android phone (ADB) | Airplane mode on the tethered phone |
 
 - **+ Add modem**: each modem has its own method, interface, schedule and IP ranges.
+- **Interface**: the router interface this modem is on (see **Network › Interfaces**). It must be right, because the modem IP is read from it.
+- **Wait in between**: how long the modem stays off, at least 1 second. Then the new IP is awaited for up to 60 seconds.
+- **Max tries**: how many times to try until the IP is in a range (1–20).
 - **After failed connects**: change IP automatically after several failed connects.
 - **Every (hours)**: scheduled change, `0` = off.
-- **Keep trying until the IP is in**: repeat until the IP is in a range.
+- **Keep trying until the IP is in**: repeat until the IP is in a range. Empty = any IP is fine.
 
-| Range | Means |
+### How it works
+
+1. The current IP is noted.
+2. The modem is turned off, waits for **Wait in between**, then turns on.
+3. The new IP is awaited for up to 60 seconds.
+4. With no ranges, done. With ranges and an IP that does not match, go back to step 2 until **Max tries** runs out.
+
+Every step shows in the **Log** tab, for example:
+
+```
+New IP 10.13.200.65 OK (was 10.21.4.7)
+New IP 10.88.1.2 (was 10.13.200.65), not in 10.1-10.19 · try 2/10
+```
+
+### Example 1: just a new IP
+
+You want a fresh IP, whatever it is (slow connection, account hit a limit).
+
+- **Keep trying until the IP is in**: **leave it empty**, no range rows (it says *No ranges: any new IP is fine*).
+- **Max tries**: `1` is enough.
+- **Wait in between**: `5`.
+
+### Example 2: a bug host that only works on some IPs
+
+Say the bug host only works when the modem IP is in **10.1.x.x – 10.19.x.x** or **10.130.x.x – 10.159.x.x**. Press **+ Add range** twice and fill in:
+
+| From | To | Means column |
+|---|---|---|
+| `10.1` | `10.19` | 10.1.0.0 – 10.19.255.255 |
+| `10.130` | `10.159` | 10.130.0.0 – 10.159.255.255 |
+
+- Two numbers are enough. The missing parts are filled in: **From** gets `.0.0`, **To** gets `.255.255`.
+- The IP matches when it is in **any** row.
+- **Max tries**: `10` or more, since the operator's random IP seldom matches the first time.
+- Check the **Means** column next to each row. Red means the entry is wrong.
+
+### Common mistakes
+
+| Mistake | What happens | Right |
+|---|---|---|
+| Ranges filled in when you only want a new IP | Keeps changing until Max tries runs out, then reports a failure | Leave the ranges empty |
+| `From` higher than `To`, e.g. `10.130` – `10.59` | Never matches (Means: *"To" is lower than "From"*) | `From` is the low number, `To` the high one |
+| Only `From` = `10.1`, `To` empty | Read as a text prefix: also matches 10.10–10.19 and 10.100–10.199 | Fill in `To` too, or end with a dot: `10.1.` |
+| Range too wide, e.g. `10.0` – `100.255` | Almost every IP matches, same as no range | Narrow it to the IPs that really work |
+| **Max tries** `1` with ranges | One try only, almost always fails | `5`–`20` |
+| **Interface** wrong or left at the default (`wwan`) while the modem is on `wan`/`eth1`/`usb0` | Modem IP is not read, a 10.x range never matches | Pick the modem's real interface |
+
+### Which IP is checked
+
+There are two IPs and both are checked. Matching either one is enough.
+
+| IP | Example | From |
+|---|---|---|
+| Modem IP (local / CGNAT) | `10.13.200.65` | The modem interface on the router, or the web API for HiLink |
+| Public IP | `182.6.40.90` | IP check sites (ip-api.com and others) through the modem |
+
+Most operators use CGNAT, so the modem IP (10.x) differs from the public IP (182.x, 114.x and so on). That is normal. Bug hosts usually depend on the **10.x modem IP**, so write 10.x ranges as in example 2. See the modem IP in **Network › Interfaces**, or in brackets in the log after a Change IP: `182.6.40.90 (10.13.200.65)`.
+
+- **HiLink / Orbit** (e.g. the HiLink E3372): the router only gets `192.168.8.100`, which never changes. The operator IP is read from the modem web API, so fill in **Modem address**, username and password correctly.
+- SIM cards without a regular data quota often cannot reach IP check sites, so the public IP stays empty. Ranges still work as long as the modem IP is read.
+
+A range can also be a CIDR block or a prefix in **From** alone:
+
+| From | Means |
 |---|---|
-| `10.0` – `10.19` | 10.0.0.0 to 10.19.255.255 |
 | `114.12.0.0/14` | 114.12.0.0 to 114.15.255.255 |
-| `114.12.` | Every IP starting with 114.12. |
-
-Both the public IP and the modem's own address are checked. End a prefix with a dot: `114.1.` matches only 114.1.x.
+| `114.12.` | Every IP starting with 114.12. (end with a dot) |
 
 ## 11. Usage tab
 
@@ -380,6 +443,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 | 1.7.3 | Xray over SlowDNS, payload for Xray (Enhanced, inside / before TLS), new SlowDNS record types HTTPS, SVCB, DNSKEY, A and AAAA (DNS64 networks too), resolver Auto (operator DNS), EDNS0 and KCP window settings, steadier A/AAAA, Stop no longer hangs on a stuck SlowDNS, phone button layout fix |
 | 1.7.4 | Start and Save work while another LuCI change waits for Apply confirmation (OpenWrt 24.10) |
 | 1.7.5 | Router traffic (speedtest, opkg, curl on the router) goes through the tunnel too, Settings › Network › Router traffic through the tunnel |
+| 1.7.6 | Change IP on HiLink modems (E3372, Orbit) reads the operator IP from the modem, waits for the public IP to come back; guide section 10 with range examples and common mistakes |
 
 ---
 

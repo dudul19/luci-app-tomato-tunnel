@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.7.5**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Semua fitur sampai **versi 1.7.6**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -55,8 +55,8 @@ opkg print-architecture  # OpenWrt 23.05 dan 24.10
 2. Pasang:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.5_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.7.5_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.6_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.7.6_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Buka **Services › Tomato Tunnel**.
@@ -200,17 +200,80 @@ Setiap modem butuh interface sendiri (**Network › Interfaces**) dengan **Use d
 | HP Android (ADB) | Mode pesawat di HP yang di-tethering |
 
 - **+ Add modem**: tiap modem punya metode, interface, jadwal, dan rentang IP sendiri.
+- **Interface**: interface router tempat modem ini tersambung (lihat **Network › Interfaces**). Wajib benar, karena IP modem dibaca dari sini.
+- **Wait in between**: lama mati sebelum dinyalakan lagi, minimal 1 detik. Setelah itu IP baru ditunggu sampai 60 detik.
+- **Max tries**: berapa kali mencoba sampai IP masuk rentang (1–20).
 - **After failed connects**: ganti IP otomatis setelah beberapa kali gagal tersambung.
 - **Every (hours)**: ganti terjadwal, `0` = mati.
-- **Keep trying until the IP is in**: ulangi sampai IP masuk rentang.
+- **Keep trying until the IP is in**: ulangi sampai IP masuk rentang. Kosong = IP apa saja diterima.
 
-| Rentang | Artinya |
+### Cara kerja
+
+1. IP sekarang dicatat.
+2. Modem dimatikan, ditunggu sesuai **Wait in between**, lalu dinyalakan.
+3. IP baru ditunggu sampai 60 detik.
+4. Kalau rentang kosong, selesai. Kalau rentang diisi dan IP tidak cocok, ulangi dari langkah 2 sampai **Max tries** habis.
+
+Semua langkah tercatat di tab **Log**, misalnya:
+
+```
+New IP 10.13.200.65 OK (was 10.21.4.7)
+New IP 10.88.1.2 (was 10.13.200.65), not in 10.1-10.19 · try 2/10
+```
+
+### Contoh 1: hanya ganti IP
+
+Mau IP baru saja, berapa pun hasilnya (misalnya karena koneksi lemot atau akun kena limit).
+
+- **Keep trying until the IP is in**: **kosongkan**, tidak usah ada baris rentang (tulisannya *No ranges: any new IP is fine*).
+- **Max tries**: `1` sudah cukup.
+- **Wait in between**: `5`.
+
+### Contoh 2: bug hanya konek di IP tertentu
+
+Misalnya bug hanya jalan kalau IP modem ada di **10.1.x.x – 10.19.x.x** atau **10.130.x.x – 10.159.x.x**. Tekan **+ Add range** dua kali, lalu isi:
+
+| From | To | Kolom Means |
+|---|---|---|
+| `10.1` | `10.19` | 10.1.0.0 – 10.19.255.255 |
+| `10.130` | `10.159` | 10.130.0.0 – 10.159.255.255 |
+
+- Cukup tulis dua angka depan. Bagian yang kosong diisi otomatis: **From** jadi `.0.0`, **To** jadi `.255.255`.
+- IP cocok kalau masuk **salah satu** baris.
+- **Max tries**: `10` atau lebih, karena IP acak dari operator jarang langsung cocok.
+- Cek kolom **Means** di samping tiap baris. Kalau merah, isiannya salah.
+
+### Salah setting yang sering terjadi
+
+| Salah | Akibat | Benar |
+|---|---|---|
+| Rentang diisi padahal hanya mau ganti IP | Ganti IP terus sampai Max tries habis, lalu dianggap gagal | Kosongkan rentang |
+| `From` lebih besar dari `To`, misal `10.130` – `10.59` | Tidak pernah cocok (Means: *"To" is lower than "From"*) | `From` selalu angka kecil, `To` angka besar |
+| Hanya isi `From` = `10.1`, `To` kosong | Dibaca sebagai awalan teks: cocok juga dengan 10.10–10.19 dan 10.100–10.199 | Isi `To` juga, atau akhiri dengan titik: `10.1.` |
+| Rentang terlalu lebar, misal `10.0` – `100.255` | Hampir semua IP cocok, jadi sama saja seperti tanpa rentang | Persempit sesuai IP yang memang jalan |
+| **Max tries** `1` padahal rentang diisi | Hanya satu kali coba, hampir selalu gagal | `5`–`20` |
+| **Interface** salah atau masih bawaan (`wwan`) padahal modem di `wan`/`eth1`/`usb0` | IP modem tidak terbaca, rentang 10.x tidak pernah cocok | Pilih interface modem yang benar |
+
+### IP mana yang dicek
+
+Ada dua IP, dan keduanya dicek. Cocok salah satu sudah cukup.
+
+| IP | Contoh | Dari mana |
+|---|---|---|
+| IP modem (lokal / CGNAT) | `10.13.200.65` | Interface modem di router, atau web API untuk HiLink |
+| IP publik | `182.6.40.90` | Situs cek IP (ip-api.com dan lain-lain) lewat modem |
+
+Kebanyakan operator memakai CGNAT, jadi IP modem (10.x) berbeda dengan IP publik (182.x, 114.x, dan lain-lain). Itu normal. Bug biasanya bergantung pada **IP modem 10.x**, jadi tulis rentang 10.x seperti contoh 2. IP modem bisa dilihat di **Network › Interfaces**, atau di log setelah Change IP, dalam kurung: `182.6.40.90 (10.13.200.65)`.
+
+- **HiLink / Orbit** (misalnya E3372 versi HiLink): router hanya mendapat `192.168.8.100`, yang tidak pernah berubah. IP dari operator dibaca langsung dari web API modem, jadi isi **Modem address**, username, dan password dengan benar.
+- Kartu tanpa kuota reguler sering tidak bisa membuka situs cek IP, sehingga IP publik kosong. Rentang tetap jalan selama IP modem terbaca.
+
+Rentang juga bisa ditulis sebagai CIDR atau awalan di kolom **From** saja:
+
+| Isi From | Artinya |
 |---|---|
-| `10.0` – `10.19` | 10.0.0.0 sampai 10.19.255.255 |
 | `114.12.0.0/14` | 114.12.0.0 sampai 114.15.255.255 |
-| `114.12.` | Semua IP berawalan 114.12. |
-
-IP publik dan alamat di modem sama-sama dicek. Akhiri awalan dengan titik: `114.1.` hanya cocok untuk 114.1.x.
+| `114.12.` | Semua IP berawalan 114.12. (akhiri dengan titik) |
 
 ## 11. Tab Usage
 
@@ -380,6 +443,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 | 1.7.3 | Xray lewat SlowDNS, payload untuk Xray (Enhanced, di dalam / sebelum TLS), jenis record SlowDNS baru HTTPS, SVCB, DNSKEY, A, dan AAAA (juga jaringan DNS64), resolver Auto (DNS operator), pengaturan EDNS0 dan KCP window, A/AAAA lebih stabil, Stop tidak macet lagi saat SlowDNS tersendat, perbaikan tata letak tombol di HP |
 | 1.7.4 | Start dan Save tetap jalan saat ada perubahan LuCI lain yang menunggu konfirmasi Apply (OpenWrt 24.10) |
 | 1.7.5 | Trafik router sendiri (speedtest, opkg, curl di router) ikut lewat tunnel, Settings › Network › Router traffic through the tunnel |
+| 1.7.6 | Change IP di modem HiLink (E3372, Orbit) membaca IP operator dari modem, menunggu IP publik kembali; panduan bagian 10 dengan contoh rentang dan salah setting |
 
 ---
 

@@ -63,7 +63,20 @@ func Run(ctx context.Context, c config.ChangeIP, wan string, log Logger) Result 
 	if c.Name != "" {
 		who = " " + c.Name
 	}
-	old := probe(ctx, dev, c.Iface)
+	var hl *Hilink
+	if c.Method == "hilink" {
+		hl = &Hilink{Addr: c.HilinkAddr, User: c.HilinkUser, Pass: c.HilinkPass}
+	}
+	local := func() string {
+		if hl != nil {
+			// A HiLink modem gives the router its own LAN address
+			// (192.168.8.100) that never changes; the operator IP is
+			// only visible through the modem API.
+			return hl.WanIP(ctx)
+		}
+		return IfaceIP(c.Iface)
+	}
+	old := probe(ctx, dev, local)
 	res.Old = old.String()
 	for res.Tries = 1; res.Tries <= c.MaxTries; res.Tries++ {
 		if ctx.Err() != nil {
@@ -71,13 +84,13 @@ func Run(ctx context.Context, c config.ChangeIP, wan string, log Logger) Result 
 			return res
 		}
 		log.Warnf("changeip", "Change IP%s: %s%s", who, Methods[c.Method], where(c))
-		if err := toggle(ctx, c, log); err != nil {
+		if err := toggle(ctx, c, hl, log); err != nil {
 			res.Error = err.Error()
 			log.Errorf("changeip", "Change IP%s failed: %v", who, err)
 			return res
 		}
 		log.Infof("changeip", "Radio on, waiting for network")
-		got := waitNew(ctx, dev, c.Iface, old, 60*time.Second)
+		got := waitNew(ctx, dev, local, old, 60*time.Second)
 		res.New = got.String()
 		if got.empty() {
 			res.Error = "no network after the change"
@@ -118,9 +131,11 @@ func (a addrs) String() string {
 	return a.pub + " (" + a.local + ")"
 }
 
-func probe(ctx context.Context, dev, iface string) addrs {
-	return addrs{pub: publicIP(ctx, dev), local: IfaceIP(iface)}
+func probe(ctx context.Context, dev string, local func() string) addrs {
+	return addrs{pub: pubIP(ctx, dev), local: local()}
 }
+
+var pubIP = publicIP
 
 func IfaceDevice(iface string) string {
 	if iface == "" {
@@ -257,7 +272,7 @@ func run(ctx context.Context, name string, args ...string) error {
 	return nil
 }
 
-func toggle(ctx context.Context, c config.ChangeIP, log Logger) error {
+func toggle(ctx context.Context, c config.ChangeIP, h *Hilink, log Logger) error {
 	w := time.Duration(c.Wait) * time.Second
 	switch c.Method {
 	case "iface":
@@ -296,7 +311,9 @@ func toggle(ctx context.Context, c config.ChangeIP, log Logger) error {
 		}
 		return nil
 	case "hilink":
-		h := &Hilink{Addr: c.HilinkAddr, User: c.HilinkUser, Pass: c.HilinkPass}
+		if h == nil {
+			h = &Hilink{Addr: c.HilinkAddr, User: c.HilinkUser, Pass: c.HilinkPass}
+		}
 		if err := h.DataSwitch(ctx, false); err != nil {
 			return err
 		}
@@ -326,14 +343,17 @@ func toggle(ctx context.Context, c config.ChangeIP, log Logger) error {
 	return fmt.Errorf("unknown method %q", c.Method)
 }
 
-func waitNew(ctx context.Context, dev, iface string, old addrs, max time.Duration) addrs {
+func waitNew(ctx context.Context, dev string, local func() string, old addrs, max time.Duration) addrs {
 	end := time.Now().Add(max)
 	var last addrs
 	for time.Now().Before(end) && ctx.Err() == nil {
-		a := probe(ctx, dev, iface)
+		a := probe(ctx, dev, local)
 		if !a.empty() {
 			last = a
-			if a != old {
+			// The public IP was readable before the change: wait until it
+			// is readable again, or a link that is not up yet (no public
+			// IP, same LAN address) looks like a "new" IP.
+			if a != old && (old.pub == "" || a.pub != "") {
 				return a
 			}
 		}
@@ -610,7 +630,7 @@ func (h *Hilink) login(ctx context.Context) error {
 	return nil
 }
 
-func (h *Hilink) DataSwitch(ctx context.Context, on bool) error {
+func (h *Hilink) session(ctx context.Context) error {
 	if h.cl == nil {
 		h.cl = &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{Proxy: nil}}
 	}
@@ -621,6 +641,42 @@ func (h *Hilink) DataSwitch(ctx context.Context, on bool) error {
 		if err := h.login(ctx); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+var (
+	reWanIP  = regexp.MustCompile(`<WanIPAddress>([^<]*)</WanIPAddress>`)
+	reConnSt = regexp.MustCompile(`<ConnectionStatus>(\d+)</ConnectionStatus>`)
+)
+
+// WanIP is the IP the operator gave the modem (often CGNAT 10.x), read from
+// /api/monitoring/status. Empty while the modem is not connected (901).
+func (h *Hilink) WanIP(ctx context.Context) string {
+	if h.session(ctx) != nil {
+		return ""
+	}
+	s, err := h.get(ctx, "/api/monitoring/status")
+	if err != nil {
+		return ""
+	}
+	if m := reConnSt.FindStringSubmatch(s); m != nil && m[1] != "901" {
+		return ""
+	}
+	m := reWanIP.FindStringSubmatch(s)
+	if m == nil {
+		return ""
+	}
+	ip := strings.TrimSpace(m[1])
+	if !reIP.MatchString(ip) {
+		return ""
+	}
+	return ip
+}
+
+func (h *Hilink) DataSwitch(ctx context.Context, on bool) error {
+	if err := h.session(ctx); err != nil {
+		return err
 	}
 	v := "0"
 	if on {
