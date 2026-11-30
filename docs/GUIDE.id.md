@@ -65,6 +65,26 @@ Akun Xray butuh **add-on Xray**: **Settings › About & update › Install Xray*
 
 > Kalau memakai OpenClash atau PassWall, jangan sama-sama mode TUN. Set Tomato Tunnel ke **SOCKS5 only** dan pakai `127.0.0.1:1080` di sana.
 
+### Uninstall
+
+Menghapus paket otomatis menghentikan tunnel dan bot Telegram, menghapus routing dan aturan firewall-nya, mematikan start saat boot, lalu reload firewall. Tidak perlu reboot.
+
+```sh
+apk del luci-app-tomato-tunnel tomato-tunnel-xray       # OpenWrt 25.x
+opkg remove luci-app-tomato-tunnel tomato-tunnel-xray   # OpenWrt 23.05 / 24.10
+```
+
+Hapus `tomato-tunnel-xray` dari perintah kalau add-on Xray tidak pernah dipasang.
+
+Akun dan pengaturan tetap disimpan untuk dipasang lagi nanti. Kalau mau dihapus juga:
+
+```sh
+rm -f /etc/config/tomato-tunnel
+rm -rf /etc/tomato-tunnel
+```
+
+Refresh LuCI, menunya sudah hilang. Kalau OpenClash atau PassWall jadi aneh setelahnya, restart sekali.
+
 ## 4. Mulai cepat
 
 1. **Accounts › + Add account**, atau **Import** lalu tempel link atau pesan akun dari penjual.
