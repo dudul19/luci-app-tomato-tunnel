@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -421,6 +422,9 @@ type flight struct {
 	ssthresh float64
 	cut      time.Time
 	wake     chan struct{}
+
+	win          time.Time
+	winOK, winLo int
 }
 
 func newFlight() *flight {
@@ -440,7 +444,9 @@ func newBoostFlight() *flight {
 // setExtraPolls makes every answer that carries data trigger n more polls,
 // so more queries stay in flight (like the HTTP Custom client). The number in
 // flight starts at 64, grows while answers come back and shrinks when queries
-// go unanswered. n = 0 keeps the standard dnstt behaviour.
+// go unanswered. A/AAAA sessions get the extra polls without that limit: their
+// answers come back slowly and many go missing on carrier DNS, so the limit
+// only starved them. n = 0 keeps the standard dnstt behaviour.
 func (c *DNSPacketConn) setExtraPolls(n int) {
 	if n <= 0 {
 		return
@@ -449,7 +455,9 @@ func (c *DNSPacketConn) setExtraPolls(n int) {
 		n = 4
 	}
 	c.extra = n
-	c.boost = newBoostFlight()
+	if c.qtype != RRTypeA && c.qtype != RRTypeAAAA {
+		c.boost = newBoostFlight()
+	}
 	c.pollChan = make(chan struct{}, 64)
 	c.in = make(chan inPacket, inQueueSize)
 	c.done = make(chan struct{})
@@ -494,11 +502,13 @@ func (f *flight) expire(now time.Time) {
 	for n < len(f.sent) && now.Sub(f.sent[n]) > flightTimeout {
 		n++
 	}
-	if n == 0 {
+	f.sent = f.sent[n:]
+	f.winLo += n
+	if now.Sub(f.win) < flightTimeout {
 		return
 	}
-	f.sent = f.sent[n:]
-	if now.Sub(f.cut) > flightTimeout {
+	total := f.winOK + f.winLo
+	if total > 0 && float64(f.winLo) > lossCut*float64(total) {
 		f.cut = now
 		f.cap *= 0.85
 		if f.cap < f.min {
@@ -507,14 +517,29 @@ func (f *flight) expire(now time.Time) {
 		if f.ssthresh > 0 {
 			f.ssthresh = f.cap
 		}
+	} else if f.ssthresh > 0 && f.ssthresh < f.max && now.Sub(f.cut) > regrowAfter {
+		f.cut = now
+		f.ssthresh = math.Min(f.max, f.cap*2)
 	}
+	f.win, f.winOK, f.winLo = now, 0, 0
 }
+
+// lossCut: the in-flight limit only shrinks when more than this share of the
+// queries in a window went unanswered. Public resolvers drop a few percent of
+// queries all the time; cutting on every single loss walked the limit down to
+// the minimum after a minute or two and kept it there.
+// regrowAfter: after this long without a cut the limit may grow quickly again.
+const (
+	lossCut     = 0.05
+	regrowAfter = 10 * time.Second
+)
 
 func (f *flight) answered() {
 	f.mu.Lock()
 	if len(f.sent) > 0 {
 		f.sent = f.sent[1:]
 	}
+	f.winOK++
 	if f.cap < f.ssthresh {
 		f.cap++
 	} else {

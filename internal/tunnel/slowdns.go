@@ -52,6 +52,7 @@ const (
 	addrAckHold   = 40
 	addrKCPWindow = 4096
 	addrEDNS      = 1232
+	addrMTU       = 80
 )
 
 func NewSlowDNS(ctx context.Context, domain, pubkeyHex, resolver, rtype string, prefer uint16, tune SlowDNSTune, nd *net.Dialer, log *logx.Logger) (*SlowDNS, error) {
@@ -130,6 +131,7 @@ func newSlowDNS(ctx context.Context, domain, pubkeyHex, resolver string, qtype u
 		remote = ua
 		lc := net.ListenConfig{Control: nd.Control}
 		pconn, err = lc.ListenPacket(ctx, "udp", ":0")
+		bigBuffers(pconn)
 		if err == nil && tune.Sockets > 1 {
 			conns := []net.PacketConn{pconn}
 			for len(conns) < tune.Sockets {
@@ -137,6 +139,7 @@ func newSlowDNS(ctx context.Context, domain, pubkeyHex, resolver string, qtype u
 				if e != nil {
 					break
 				}
+				bigBuffers(c)
 				conns = append(conns, c)
 			}
 			pconn = slowdns.NewMultiPacketConn(conns)
@@ -151,7 +154,13 @@ func newSlowDNS(ctx context.Context, domain, pubkeyHex, resolver string, qtype u
 	if addr && (edns == 0 || edns == slowdns.DefaultEDNS) {
 		edns = addrEDNS
 	}
-	pconn = slowdns.NewDNSPacketConnPolls(pconn, remote, name, qtype, edns, tune.Polls)
+	polls := tune.Polls
+	if addr {
+		if mtu > addrMTU {
+			mtu = addrMTU
+		}
+	}
+	pconn = slowdns.NewDNSPacketConnPolls(pconn, remote, name, qtype, edns, polls)
 
 	conn, err := kcp.NewConn2(remote, nil, 0, 0, pconn)
 	if err != nil {
@@ -225,8 +234,8 @@ func newSlowDNS(ctx context.Context, domain, pubkeyHex, resolver string, qtype u
 		return nil, fmt.Errorf("SlowDNS smux: %v", err)
 	}
 	log.Okf("slowdns", "SlowDNS session up (NS %s, type %s, resolver %s)", domain, slowdns.TypeName(qtype), r)
-	if tune.Polls > 0 {
-		log.Infof("slowdns", "SlowDNS extra polls %d per answer", tune.Polls)
+	if polls > 0 {
+		log.Infof("slowdns", "SlowDNS extra polls %d per answer", polls)
 	}
 	sd := &SlowDNS{QType: qtype, pconn: pconn, kcp: conn, sess: sess}
 	if OnSession != nil {
@@ -251,6 +260,15 @@ func (s *SlowDNS) Close() {
 		s.kcp.Close()
 		s.pconn.Close()
 	})
+}
+
+// bigBuffers raises the socket buffers: the 208 KB default overflows when a
+// burst of answers arrives and the kernel drops them before they are read.
+func bigBuffers(c net.PacketConn) {
+	if u, ok := c.(*net.UDPConn); ok {
+		u.SetReadBuffer(4 << 20)
+		u.SetWriteBuffer(1 << 20)
+	}
 }
 
 func dnsNameCapacity(domain dns.Name) int {

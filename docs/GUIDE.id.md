@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.7.7**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Semua fitur sampai **versi 1.7.8**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -55,8 +55,8 @@ opkg print-architecture  # OpenWrt 23.05 dan 24.10
 2. Pasang:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.7_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.7.7_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.8_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.7.8_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Buka **Services › Tomato Tunnel**.
@@ -129,6 +129,7 @@ Kolom:
     uci commit tomato-tunnel
     ```
     Angka di atas bawaan tidak lebih cepat di tes, malah koneksi jadi kurang stabil.
+  - **A dan AAAA** (1.7.8): tiap query membawa paling banyak 80 byte data upload, karena di DNS operator (terlihat di XL) jawaban untuk query yang panjang banyak yang hilang dan sesi macet. A/AAAA juga mendapat query tambahan per jawaban tanpa batas jumlah query yang berjalan. Di XL kira-kira 1–2 Mbps; HTTPS jauh lebih cepat kalau bisa dipakai.
 
 Server Dropbear lama: **Settings › Network › SSH compatibility** (Auto sudah menanganinya).
 
@@ -472,6 +473,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 | 1.7.5 | Trafik router sendiri (speedtest, opkg, curl di router) ikut lewat tunnel, Settings › Network › Router traffic through the tunnel |
 | 1.7.6 | Change IP di modem HiLink (E3372, Orbit) membaca IP operator dari modem, menunggu IP publik kembali; panduan bagian 10 dengan contoh rentang dan salah setting |
 | 1.7.7 | SlowDNS sekitar 2× lebih cepat di operator yang memperlambat tiap aliran UDP (query lewat 4 port UDP, satu query tambahan per jawaban), log menampilkan "SlowDNS stream opened" sekali per koneksi, bukan sekali per koneksi Xray, statistik debug tidak lagi ikut di build rilis |
+| 1.7.8 | Speed SlowDNS tidak turun lagi: di 1.7.7 download melambat setelah satu-dua menit (beberapa query tak terjawab terus mengecilkan jumlah query yang berjalan), sekarang hanya dikecilkan kalau lebih dari 5 % tidak terjawab; A/AAAA tidak macet lagi (query lebih pendek, tanpa batas query berjalan), buffer socket UDP lebih besar |
 
 ---
 

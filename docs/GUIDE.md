@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.7.7**, in short.
+Every feature up to **version 1.7.8**, in short.
 
 ## Contents
 
@@ -55,8 +55,8 @@ opkg print-architecture  # OpenWrt 23.05 and 24.10
 2. Install:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.7_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.7.7_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.8_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.7.8_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Open **Services › Tomato Tunnel**.
@@ -129,6 +129,7 @@ Fields:
     uci commit tomato-tunnel
     ```
     More than the default did not help in tests and made the connection less steady.
+  - **A and AAAA** (1.7.8): each query carries at most 80 bytes of upload data, because on carrier DNS (seen on XL) answers to long queries went missing and the session stalled. They also get the extra query per answer without the in-flight limit. Expect about 1–2 Mbps on XL; HTTPS is much faster where it works.
 
 Old Dropbear servers: **Settings › Network › SSH compatibility** (Auto handles them).
 
@@ -472,6 +473,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 | 1.7.5 | Router traffic (speedtest, opkg, curl on the router) goes through the tunnel too, Settings › Network › Router traffic through the tunnel |
 | 1.7.6 | Change IP on HiLink modems (E3372, Orbit) reads the operator IP from the modem, waits for the public IP to come back; guide section 10 with range examples and common mistakes |
 | 1.7.7 | SlowDNS about twice as fast on carriers that slow down each UDP flow (queries over 4 UDP ports, one extra query per answer), the log shows "SlowDNS stream opened" once per connection instead of once per Xray connection, debug statistics no longer end up in the release build |
+| 1.7.8 | SlowDNS keeps its speed: in 1.7.7 the download dropped after a minute or two (a few unanswered queries kept shrinking the number of queries in flight), now it only shrinks when more than 5 % go unanswered; A/AAAA no longer stall (shorter queries, no in-flight limit), bigger UDP socket buffers |
 
 ---
 
