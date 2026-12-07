@@ -67,12 +67,13 @@ func Run(ctx context.Context, c config.ChangeIP, wan string, log Logger) Result 
 	if c.Method == "hilink" {
 		hl = &Hilink{Addr: c.HilinkAddr, User: c.HilinkUser, Pass: c.HilinkPass}
 	}
+	cell := c.Method == "adb" && adbCellIP(ctx, c.ADBSerial) != ""
 	local := func() string {
 		if hl != nil {
-			// A HiLink modem gives the router its own LAN address
-			// (192.168.8.100) that never changes; the operator IP is
-			// only visible through the modem API.
 			return hl.WanIP(ctx)
+		}
+		if cell {
+			return adbCellIP(ctx, c.ADBSerial)
 		}
 		return IfaceIP(c.Iface)
 	}
@@ -341,6 +342,48 @@ func toggle(ctx context.Context, c config.ChangeIP, h *Hilink, log Logger) error
 		return run(ctx, "adb", off...)
 	}
 	return fmt.Errorf("unknown method %q", c.Method)
+}
+
+var adbOut = func(ctx context.Context, serial string) string {
+	if _, err := exec.LookPath("adb"); err != nil {
+		return ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	args := []string{}
+	if serial != "" {
+		args = append(args, "-s", serial)
+	}
+	args = append(args, "shell", "dumpsys tethering | grep 'Current upstream:'; ip -4 -o addr")
+	out, _ := exec.CommandContext(cctx, "adb", args...).Output()
+	return string(out)
+}
+
+func adbCellIP(ctx context.Context, serial string) string {
+	return parseADBCell(adbOut(ctx, serial))
+}
+
+func parseADBCell(out string) string {
+	up := ""
+	for _, l := range strings.Split(out, "\n") {
+		if i := strings.Index(l, "Current upstream:"); i >= 0 {
+			up = strings.TrimSpace(l[i+len("Current upstream:"):])
+		}
+	}
+	if up == "" || up == "null" {
+		return ""
+	}
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Fields(l)
+		for i := 0; i+2 < len(f); i++ {
+			if f[i+1] == "inet" && strings.TrimSuffix(strings.SplitN(f[i], "@", 2)[0], ":") == up {
+				if ip, _, ok := strings.Cut(f[i+2], "/"); ok && reIP.MatchString(ip) {
+					return ip
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func waitNew(ctx context.Context, dev string, local func() string, old addrs, max time.Duration) addrs {

@@ -129,3 +129,42 @@ func TestWaitNewNeedsPublicIP(t *testing.T) {
 		t.Fatalf("returned before the public IP was back: %+v", got)
 	}
 }
+
+func TestParseADBCell(t *testing.T) {
+	out := "    Current upstream: ccmni3\n" +
+		"1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever\n" +
+		"14: ccmni0    inet 154.136.91.210/16 scope global ccmni0\\       valid_lft forever\n" +
+		"17: ccmni3    inet 10.54.250.67/8 scope global ccmni3\\       valid_lft forever\n" +
+		"48: rndis0    inet 10.112.193.52/24 brd 10.112.193.255 scope global rndis0\\       valid_lft forever\n"
+	if got := parseADBCell(out); got != "10.54.250.67" {
+		t.Fatalf("got %q", got)
+	}
+	if got := parseADBCell(strings.Replace(out, "ccmni3\n", "null\n", 1)); got != "" {
+		t.Fatalf("no upstream: got %q", got)
+	}
+	if got := parseADBCell("14: ccmni0    inet 154.136.91.210/16 scope global ccmni0\n"); got != "" {
+		t.Fatalf("no tethering line: got %q", got)
+	}
+}
+
+func TestADBWaitsForCellData(t *testing.T) {
+	defer func(f func(context.Context, string) string) { pubIP = f }(pubIP)
+	defer func(f func(context.Context, string) string) { adbOut = f }(adbOut)
+	pubIP = func(context.Context, string) string { return "" }
+	n := 0
+	adbOut = func(context.Context, string) string {
+		n++
+		switch {
+		case n < 3:
+			return "Current upstream: null\n"
+		case n < 5:
+			return "Current upstream: ccmni3\n17: ccmni3    inet 10.54.250.67/8 scope global ccmni3\n"
+		}
+		return "Current upstream: ccmni4\n18: ccmni4    inet 10.61.2.9/8 scope global ccmni4\n"
+	}
+	old := addrs{local: "10.54.250.67"}
+	got := waitNew(context.Background(), "usb0", func() string { return adbCellIP(context.Background(), "") }, old, 30*time.Second)
+	if got.local != "10.61.2.9" {
+		t.Fatalf("got %+v", got)
+	}
+}

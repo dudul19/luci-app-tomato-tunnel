@@ -114,7 +114,7 @@ func (c *HTTPPacketConn) sendLoop() {
 
 		err := c.send(p)
 		if err != nil {
-			log.Printf("sendLoop: %v", err)
+			logEvery("httpsend", "sendLoop: %v", err)
 		}
 	}
 }

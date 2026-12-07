@@ -275,7 +275,11 @@ func (d *Daemon) balanceLoop(ctx context.Context) {
 				go p.Close()
 			}
 		}
+		ready := d.pool.Load() != nil && wanCheck()
 		for k, p := range want {
+			if !ready {
+				break
+			}
 			if _, ok := b.pools[k]; ok || b.busy[k] || time.Now().Before(b.next[k]) || b.ifDown[k] {
 				continue
 			}

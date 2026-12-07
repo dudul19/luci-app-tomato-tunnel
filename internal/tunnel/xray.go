@@ -188,7 +188,34 @@ func XrayConfig(p config.Profile, port int, iface, serverIP string, o XrayOpts) 
 }
 
 func xrayPolicy() map[string]any {
-	return map[string]any{"levels": map[string]any{"0": map[string]any{"connIdle": int(IdleTCP.Seconds())}}}
+	return map[string]any{"levels": map[string]any{"0": map[string]any{"connIdle": int(IdleTCP.Seconds()), "bufferSize": xrayBufferKB(memTotalMB())}}}
+}
+
+func xrayBufferKB(memMB int) int {
+	switch {
+	case memMB >= 900:
+		return 512
+	case memMB >= 400:
+		return 256
+	case memMB >= 200:
+		return 128
+	default:
+		return 64
+	}
+}
+
+var memTotalMB = func() int {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[0] == "MemTotal:" {
+			kb, _ := strconv.Atoi(f[1])
+			return kb / 1024
+		}
+	}
+	return 0
 }
 
 func xrayBlockRules(o XrayOpts) []any {

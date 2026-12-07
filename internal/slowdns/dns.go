@@ -180,7 +180,7 @@ func (c *DNSPacketConn) recvLoop(transport net.PacketConn) error {
 
 		resp, err := dns.MessageFromWireFormat(buf[:n])
 		if err != nil {
-			log.Printf("MessageFromWireFormat: %v", err)
+			logEvery("parse", "MessageFromWireFormat: %v", err)
 			continue
 		}
 
@@ -351,7 +351,7 @@ func (c *DNSPacketConn) sendLoop(transport net.PacketConn, addr net.Addr) error 
 		}
 		err := c.send(transport, p, addr)
 		if err != nil {
-			log.Printf("send: %v", err)
+			logEvery("send", "send: %v", err)
 			continue
 		}
 		c.stats.Queries.Add(1)

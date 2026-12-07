@@ -537,6 +537,9 @@ func (d *Daemon) supervise(ctx context.Context) {
 				s.PublicIP, s.Country, s.ISP, s.PingMS = "", "", "", 0
 			})
 
+			if !d.waitWAN(ctx, p) {
+				return
+			}
 			np := d.newPool(p)
 			cctx, ccancel := context.WithTimeout(ctx, 60*time.Second)
 			err := np.Connect(cctx, m.Sessions)
@@ -571,11 +574,11 @@ func (d *Daemon) supervise(ctx context.Context) {
 						rounds++
 					}
 				}
-				if ip := d.cfg.Main.IP; d.ipEnabled() && ip.AfterFails && d.failRun >= ip.AfterN && !errors.Is(err, tunnel.ErrAuth) {
+				if ip := d.cfg.Main.IP; d.ipEnabled() && ip.AfterFails && d.failRun >= ip.AfterN && !errors.Is(err, tunnel.ErrAuth) && d.wanReady(p) {
 					d.failRun = 0
 					d.changeIP(ctx, fmt.Sprintf("%d failed connects in a row", ip.AfterN), "")
 				}
-				backoff := time.Duration(2<<min(fails+rounds, 4)) * time.Second
+				backoff := retryDelay[min(fails+rounds, len(retryDelay)-1)]
 				if authFail && pi%len(profiles) != 0 {
 					backoff = 0
 				}
@@ -835,9 +838,16 @@ func (d *Daemon) monitor(ctx context.Context, pool *tunnel.Pool) monResult {
 			}
 		case <-t.C:
 			d.ensureHev()
+			rx0 := d.totalRX()
 			ms, err := check(ctx, pool, m.CheckURL, m.UnifiedDelay)
 			if ctx.Err() != nil {
 				return monResult{reason: "stopped"}
+			}
+			if err != nil && pool.Alive() && !d.balancing() {
+				if moved := d.totalRX() - rx0; moved >= busyBytes {
+					d.log.Infof("ping", "Ping %s slow (%s), the tunnel is busy: %s received meanwhile", host, shortErr(err), human(moved))
+					continue
+				}
 			}
 			if err != nil {
 				failed++
@@ -864,6 +874,16 @@ const (
 	AutoMargin     = 20
 	fallbackSettle = 3 * time.Minute
 )
+
+const busyBytes = 128 << 10
+
+var retryDelay = []time.Duration{2 * time.Second, 3 * time.Second, 5 * time.Second, 8 * time.Second, 12 * time.Second}
+
+func (d *Daemon) totalRX() int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.st.RX
+}
 
 func (d *Daemon) fallbackHome(cur *tunnel.Pool) (config.Profile, bool) {
 	if cur == nil || d.policy() != "fallback" || !d.cfg.Main.FallbackBack {

@@ -40,14 +40,34 @@ type Pool struct {
 }
 
 var (
-	keepaliveEvery = 15 * time.Second
-	keepaliveWait  = 12 * time.Second
+	keepaliveEvery  = 15 * time.Second
+	keepaliveWait   = 12 * time.Second
+	keepaliveMisses = 2
 )
 
 type slot struct {
 	c      *ssh.Client
+	act    *actConn
 	active atomic.Int64
 	probe  atomic.Bool
+	misses int
+}
+
+type actConn struct {
+	net.Conn
+	last atomic.Int64
+}
+
+func (a *actConn) Read(b []byte) (int, error) {
+	n, err := a.Conn.Read(b)
+	if n > 0 {
+		a.last.Store(time.Now().UnixNano())
+	}
+	return n, err
+}
+
+func (s *slot) heardSince(t time.Time) bool {
+	return s.act != nil && s.act.last.Load() >= t.UnixNano()
 }
 
 func NewPool(p config.Profile, compat, iface string, log *logx.Logger) *Pool {
@@ -67,13 +87,13 @@ func (p *Pool) Connect(ctx context.Context, n int) error {
 
 		n = 1
 	}
-	c, info, err := p.open(ctx, 1)
+	c, act, info, err := p.open(ctx, 1)
 	if err != nil {
 		return err
 	}
 	p.Info = info
 	p.mu.Lock()
-	p.slots = []*slot{{c: c}}
+	p.slots = []*slot{{c: c, act: act}}
 	p.mu.Unlock()
 	p.watch(p.slots[0], 1)
 	for i := 2; i <= n; i++ {
@@ -82,23 +102,24 @@ func (p *Pool) Connect(ctx context.Context, n int) error {
 	return nil
 }
 
-func (p *Pool) open(ctx context.Context, idx int) (*ssh.Client, *HandshakeInfo, error) {
+func (p *Pool) open(ctx context.Context, idx int) (*ssh.Client, *actConn, *HandshakeInfo, error) {
 	cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	if idx == 1 {
 		p.Log.Infof("connect", "Profile %s: %s", p.P.Name, p.P.Label())
 	}
 	t0 := time.Now()
-	conn, dinfo, err := p.dialer.Dial(cctx)
+	raw, dinfo, err := p.dialer.Dial(cctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	c, info, err := NewClient(cctx, conn, p.P.User, p.P.Pass, p.Compat, p.Log, idx == 1)
+	act := &actConn{Conn: raw}
+	c, info, err := NewClient(cctx, act, p.P.User, p.P.Pass, p.Compat, p.Log, idx == 1)
 	if err != nil {
 		if dinfo.skip != nil && dinfo.skip.err != nil {
-			return nil, nil, dinfo.skip.err
+			return nil, nil, nil, dinfo.skip.err
 		}
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	leg := ""
 	if info.Legacy {
@@ -111,7 +132,7 @@ func (p *Pool) open(ctx context.Context, idx int) (*ssh.Client, *HandshakeInfo, 
 	} else {
 		p.Log.Okf("ssh", "Extra session #%d connected in %d ms", idx, time.Since(t0).Milliseconds())
 	}
-	return c, info, nil
+	return c, act, info, nil
 }
 
 func (p *Pool) target() string {
@@ -146,7 +167,13 @@ func (p *Pool) watch(s *slot, idx int) {
 				p.drop(s, idx, err)
 				return
 			case <-t.C:
-				if !p.alive(s, idx) {
+				if p.alive(s, idx) {
+					s.misses = 0
+					continue
+				}
+				s.misses++
+				if s.misses >= keepaliveMisses {
+					p.Log.Warnf("ssh", "Session #%d: no answer from the server for %d checks", idx, s.misses)
 					s.c.Close()
 				}
 			}
@@ -163,8 +190,9 @@ func (p *Pool) kaWait() time.Duration {
 }
 
 func (p *Pool) alive(s *slot, idx int) bool {
+	t0 := time.Now()
 	if s.probe.Load() {
-		if p.channelProbe(s) {
+		if p.channelProbe(s) || s.heardSince(t0) {
 			return true
 		}
 		p.Log.Warnf("ssh", "Session #%d: server stopped answering", idx)
@@ -182,9 +210,18 @@ func (p *Pool) alive(s *slot, idx int) bool {
 		return true
 	case <-time.After(p.kaWait()):
 	}
+	if s.heardSince(t0) {
+		p.Log.Debugf("ssh", "Session #%d: keepalive slow, data still arriving", idx)
+		return true
+	}
 	if p.channelProbe(s) {
-		s.probe.Store(true)
-		p.Log.Infof("ssh", "Session #%d: server does not answer keepalive requests (old Dropbear), using channel check", idx)
+		if !s.heardSince(t0) {
+			s.probe.Store(true)
+			p.Log.Infof("ssh", "Session #%d: server does not answer keepalive requests (old Dropbear), using channel check", idx)
+		}
+		return true
+	}
+	if s.heardSince(t0) {
 		return true
 	}
 	p.Log.Warnf("ssh", "Session #%d: keepalive timeout", idx)
@@ -245,12 +282,12 @@ func (p *Pool) refill(idx int) {
 			return
 		case <-time.After(time.Duration(try) * 3 * time.Second):
 		}
-		c, _, err := p.open(p.ctx, idx)
+		c, act, _, err := p.open(p.ctx, idx)
 		if err != nil {
 			p.Log.Errorf("ssh", "Session #%d: %v", idx, err)
 			continue
 		}
-		s := &slot{c: c}
+		s := &slot{c: c, act: act}
 		p.mu.Lock()
 		if p.closed {
 			p.mu.Unlock()

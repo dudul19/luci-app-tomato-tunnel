@@ -34,7 +34,7 @@ WITH_XRAY=${WITH_XRAY:-1}
 URL="https://github.com/dudul19/luci-app-tomato-tunnel"
 APK="${APK:-$(ls ../king3399-immortalwrt/immortalwrt-imagebuilder-*/staging_dir/host/bin/apk 2>/dev/null | head -1)}"
 
-OUT=dist
+OUT=${OUT:-dist}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT"
