@@ -2,11 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION=$(cat VERSION)
+VERSION=${TT_VERSION:-$(cat VERSION)}
 BASEVER=${VERSION%%-*}
 APKVER=$BASEVER IPKVER=$BASEVER
 [ "$VERSION" != "$BASEVER" ] && APKVER="${BASEVER}_pre" IPKVER="${BASEVER}~dev"
-REL=1
+REL=${REL:-1}
 PKG=luci-app-tomato-tunnel
 ARCHS="${ARCHS:-aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 arm_cortex-a7 arm_cortex-a7_neon-vfpv4 arm_cortex-a9 arm_cortex-a9_vfpv3-d16 arm_cortex-a15_neon-vfpv4 mipsel_24kc mips_24kc x86_64}"
 DEPENDS="libc kmod-tun ip-full ca-bundle luci-base"
@@ -73,7 +73,7 @@ stage() {
 	find "$ROOT" -type d -exec chmod 755 {} +
 	find "$ROOT" -type f -exec chmod 644 {} +
 	chmod 755 "$ROOT/usr/bin/tomato-tunnel" "$ROOT/etc/init.d/tomato-tunnel" "$ROOT/etc/init.d/tomato-tunnel-bot" \
-		"$ROOT/usr/libexec/tomato-tunnel/net.sh" "$ROOT/usr/libexec/tomato-tunnel/ctl" \
+		"$ROOT/usr/libexec/tomato-tunnel/net.sh" "$ROOT/usr/libexec/tomato-tunnel/ctl" "$ROOT/usr/libexec/tomato-tunnel/run" \
 		"$ROOT/usr/libexec/tomato-tunnel/hev-socks5-tunnel" \
 		"$ROOT/etc/uci-defaults/90-tomato-tunnel"
 }

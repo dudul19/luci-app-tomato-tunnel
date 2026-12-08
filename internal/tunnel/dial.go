@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,7 +29,6 @@ type Dialer struct {
 	mu      sync.Mutex
 	dns     *SlowDNS
 	dnsType uint16
-	lastIP  map[string]string
 }
 
 func (d *Dialer) netDialer() *net.Dialer {
@@ -48,34 +49,166 @@ func (d *Dialer) netDialer() *net.Dialer {
 	return nd
 }
 
-func (d *Dialer) resolve(ctx context.Context, host string) (string, error) {
-	if ip := net.ParseIP(host); ip != nil {
-		return host, nil
+// Server addresses are kept per host name: a Pool, and so its Dialer, is
+// rebuilt on every reconnect, and a reconnect must not wait on the operator's
+// DNS (it used to stall 20-40 s there, or fail when the operator drops DNS
+// while the tunnel is down). The cache is also written to HostCacheFile (RAM,
+// /var/run) so a daemon restart starts with it.
+var hostCache = struct {
+	sync.Mutex
+	loaded  bool
+	ip      map[string]string
+	pending map[string]bool
+}{ip: map[string]string{}, pending: map[string]bool{}}
+
+var HostCacheFile = envOr("TT_RUNDIR", "/var/run/tomato-tunnel") + "/hosts.json"
+
+func envOr(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
 	}
-	ips, err := UpstreamResolver(d.netDialer()).LookupHost(ctx, host)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.lastIP == nil {
-		d.lastIP = map[string]string{}
+	return def
+}
+
+// loadHosts reads the cache file once; the caller holds hostCache.
+func loadHosts() {
+	if hostCache.loaded {
+		return
 	}
-	if err != nil || len(ips) == 0 {
-		if ip, ok := d.lastIP[host]; ok {
-			return ip, nil
+	hostCache.loaded = true
+	b, err := os.ReadFile(HostCacheFile)
+	if err != nil {
+		return
+	}
+	var m map[string]string
+	if json.Unmarshal(b, &m) != nil {
+		return
+	}
+	for h, ip := range m {
+		if net.ParseIP(ip) != nil && hostCache.ip[h] == "" {
+			hostCache.ip[h] = ip
 		}
+	}
+}
+
+// saveHosts writes the cache file; the caller holds hostCache.
+func saveHosts() {
+	b, err := json.Marshal(hostCache.ip)
+	if err != nil {
+		return
+	}
+	if os.MkdirAll(filepath.Dir(HostCacheFile), 0o755) != nil {
+		return
+	}
+	tmp := HostCacheFile + ".tmp"
+	if os.WriteFile(tmp, b, 0o644) == nil {
+		os.Rename(tmp, HostCacheFile)
+	}
+}
+
+var (
+	resolveWait = 8 * time.Second
+	refreshWait = 20 * time.Second
+)
+
+var lookupAddrs = func(ctx context.Context, nd *net.Dialer, host string) ([]net.IP, error) {
+	return UpstreamResolver(nd).LookupIP(ctx, "ip", host)
+}
+
+var nat64Prefix = net.ParseIP("64:ff9b::")
+
+// pickAddr chooses the address to dial. IPv4 first. When the A query failed
+// but an operator's DNS64 still answered AAAA, the answer is a NAT64 address
+// (64:ff9b::/96) the router usually has no route to: the IPv4 address inside
+// it is used instead. A plain IPv6 address only for a host without IPv4.
+func pickAddr(ips []net.IP) string {
+	for _, ip := range ips {
+		if v4 := ip.To4(); v4 != nil {
+			return v4.String()
+		}
+	}
+	for _, ip := range ips {
+		if ip16 := ip.To16(); ip16 != nil && net.IP(ip16[:12]).Equal(nat64Prefix[:12]) {
+			return net.IP(ip16[12:16]).String()
+		}
+	}
+	if len(ips) > 0 {
+		return ips[0].String()
+	}
+	return ""
+}
+
+func isV4(ip string) bool { return strings.Contains(ip, ".") }
+
+// storeHost never lets an IPv6 answer replace a known IPv4 address.
+func storeHost(host, ip string) {
+	hostCache.Lock()
+	defer hostCache.Unlock()
+	loadHosts()
+	old := hostCache.ip[host]
+	if old == ip || (old != "" && isV4(old) && !isV4(ip)) {
+		return
+	}
+	hostCache.ip[host] = ip
+	saveHosts()
+}
+
+func cachedHost(host string) string {
+	hostCache.Lock()
+	defer hostCache.Unlock()
+	loadHosts()
+	return hostCache.ip[host]
+}
+
+func (d *Dialer) lookup(ctx context.Context, host string) (string, error) {
+	ips, err := lookupAddrs(ctx, d.netDialer(), host)
+	ip := pickAddr(ips)
+	if ip == "" {
 		if err == nil {
 			err = fmt.Errorf("no address for %s", host)
 		}
 		return "", err
 	}
-	pick := ips[0]
-	for _, ip := range ips {
-		if strings.Contains(ip, ".") {
-			pick = ip
-			break
-		}
+	storeHost(host, ip)
+	return cachedHost(host), nil
+}
+
+// refresh looks the host up again in the background, one lookup per host at
+// a time, so a changed server address is picked up by the next connect.
+func (d *Dialer) refresh(host string) {
+	hostCache.Lock()
+	if hostCache.pending[host] {
+		hostCache.Unlock()
+		return
 	}
-	d.lastIP[host] = pick
-	return pick, nil
+	hostCache.pending[host] = true
+	hostCache.Unlock()
+	go func() {
+		defer func() {
+			hostCache.Lock()
+			delete(hostCache.pending, host)
+			hostCache.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), refreshWait)
+		defer cancel()
+		old := cachedHost(host)
+		if ip, err := d.lookup(ctx, host); err == nil && ip != old && d.Log != nil {
+			d.Log.Debugf("tcp", "%s now resolves to %s (was %s)", host, ip, old)
+		}
+	}()
+}
+
+func (d *Dialer) resolve(ctx context.Context, host string) (string, error) {
+	if ip := net.ParseIP(host); ip != nil {
+		return host, nil
+	}
+	if ip := cachedHost(host); ip != "" {
+		d.refresh(host)
+		return ip, nil
+	}
+	lctx, cancel := context.WithTimeout(ctx, resolveWait)
+	defer cancel()
+	return d.lookup(lctx, host)
 }
 
 func UpstreamResolver(nd *net.Dialer) *net.Resolver {

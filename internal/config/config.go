@@ -3,12 +3,14 @@ package config
 import (
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dudul19/tomato-tunnel/internal/uci"
@@ -218,9 +220,43 @@ func (c *Config) aliasAnonymous(path string) {
 	if !filepath.IsAbs(path) || filepath.Dir(path) != "/etc/config" {
 		return
 	}
+	ids, ok := anonIDs(path)
+	if !ok {
+		return
+	}
+	for i := range c.Profiles {
+		if k := c.Profiles[i].fileIdx; k < len(ids) {
+			c.Profiles[i].Alias = ids[k]
+		}
+	}
+}
+
+// anonIDs lists the uci names (cfg0a1b2c style) of the profile sections. The
+// result only changes when the file does, so it is cached by size and mtime:
+// the daemon loads the config every few seconds and used to start a "uci"
+// process each time.
+var anonCache struct {
+	sync.Mutex
+	key string
+	ids []string
+}
+
+func anonIDs(path string) ([]string, bool) {
+	st, err := os.Stat(path)
+	key := ""
+	if err == nil {
+		key = fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
+		anonCache.Lock()
+		if anonCache.key == key {
+			ids := anonCache.ids
+			anonCache.Unlock()
+			return ids, true
+		}
+		anonCache.Unlock()
+	}
 	out, err := exec.Command("uci", "-X", "show", filepath.Base(path)).Output()
 	if err != nil {
-		return
+		return nil, false
 	}
 	var ids []string
 	for _, l := range strings.Split(string(out), "\n") {
@@ -231,11 +267,12 @@ func (c *Config) aliasAnonymous(path string) {
 			}
 		}
 	}
-	for i := range c.Profiles {
-		if k := c.Profiles[i].fileIdx; k < len(ids) {
-			c.Profiles[i].Alias = ids[k]
-		}
+	if key != "" {
+		anonCache.Lock()
+		anonCache.key, anonCache.ids = key, ids
+		anonCache.Unlock()
 	}
+	return ids, true
 }
 
 func FromSections(ss []*uci.Section) (*Config, error) {
@@ -295,7 +332,7 @@ func defaults() Main {
 	return Main{
 		NetMode: "tun", SocksListen: "127.0.0.1", SocksPort: 1080, RedirPort: 12345, DNSPort: 5453,
 		LanIface: "br-lan", Sessions: 1,
-		CheckURL: "http://cp.cloudflare.com/generate_204", CheckInterval: 5, CheckFail: 3,
+		CheckURL: "http://cp.cloudflare.com/generate_204", CheckInterval: 10, CheckFail: 3,
 		Failover: true, Policy: "fallback", ModemIface: "wwan", SSHCompat: "auto", DNSMode: "tunnel", DNSServer: "1.1.1.1",
 		ManageDnsmasq: true, LogLevel: "info", UpdateRepo: Repo, UpdateChannel: "stable", UpdateCheck: true,
 		ExpiryWarn: 3, UsageResetDay: 1,

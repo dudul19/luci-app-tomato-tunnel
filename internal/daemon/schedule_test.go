@@ -32,7 +32,8 @@ func TestScheduleUntil(t *testing.T) {
 	old := RunDir
 	RunDir = t.TempDir()
 	defer func() { RunDir = old }()
-	d := &Daemon{log: logx.New("", 100, false), cfg: &config.Config{}}
+	d := &Daemon{log: logx.New("", 100, false)}
+	d.cfgp.Store(&config.Config{})
 	ctx := context.Background()
 	at := func(hhmm string) time.Time {
 		tm, _ := time.ParseInLocation("2006-01-02 15:04", "2026-11-25 "+hhmm, time.Local)
@@ -45,7 +46,7 @@ func TestScheduleUntil(t *testing.T) {
 		Schedules: []config.Schedule{night},
 	}
 
-	d.cfg = c
+	d.cfgp.Store(c)
 	r, ok := d.runSchedule(ctx, c, night)
 	if !ok || r.Prev != "main" || calls() != "switch night" {
 		t.Fatalf("start: %+v %v", r, ok)

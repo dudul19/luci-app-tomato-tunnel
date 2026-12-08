@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dudul19/tomato-tunnel/internal/config"
+	"github.com/dudul19/tomato-tunnel/internal/netx"
 )
 
 const XrayDefaultPayload = "GET / HTTP/1.1[crlf]Host: [bug][crlf]Connection: Keep-Alive[crlf]User-Agent: [ua][crlf][crlf]"
@@ -82,15 +83,7 @@ func (p *Pool) payloadForward(ctx context.Context, pr config.Profile) (config.Pr
 		enh = ", Enhanced"
 	}
 	p.Log.Infof("payload", "Xray payload injector on 127.0.0.1:%d → %s:%d (payload %s%s)", port, pr.Host, pr.Port, where, enh)
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go p.payRelay(d, c, until101)
-		}
-	}()
+	go netx.Serve(ln, func(c net.Conn) { p.payRelay(d, c, until101) })
 	return xr, nil
 }
 

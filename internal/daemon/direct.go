@@ -33,7 +33,7 @@ func directMatch(name string, list []string) bool {
 }
 
 func (d *Daemon) directFor(host string) bool {
-	list := d.cfg.Main.DirectDomains
+	list := d.conf().Main.DirectDomains
 	if len(list) == 0 {
 		return false
 	}
@@ -50,7 +50,7 @@ func (d *Daemon) directIface() string {
 	if p := d.pool.Load(); p != nil {
 		return p.Iface()
 	}
-	return d.cfg.Main.WanIface
+	return d.conf().Main.WanIface
 }
 
 type directUDP struct {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dudul19/tomato-tunnel/internal/logx"
+	"github.com/dudul19/tomato-tunnel/internal/netx"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -36,6 +37,7 @@ type dnsConn struct {
 	pending map[uint16]dnsWait
 	next    uint16
 	dead    bool
+	misses  int
 }
 
 type dnsWait struct {
@@ -58,28 +60,29 @@ func (d *DNS) Start() error {
 	d.pc, d.ln = pc, ln
 	go func() {
 		buf := make([]byte, 4096)
+		sem := make(chan struct{}, 256)
 		for {
 			n, from, err := pc.ReadFrom(buf)
 			if err != nil {
 				return
 			}
 			q := append([]byte{}, buf[:n]...)
+			select {
+			case sem <- struct{}{}:
+			default:
+				// Too many queries in flight: drop this one, the client
+				// retries. Keeps a query flood from piling up goroutines.
+				continue
+			}
 			go func() {
+				defer func() { <-sem }()
 				if ans := d.ask(q); ans != nil {
 					pc.WriteTo(ans, from)
 				}
 			}()
 		}
 	}()
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go d.serveTCP(c)
-		}
-	}()
+	go netx.Serve(ln, d.serveTCP)
 	return nil
 }
 
@@ -196,8 +199,17 @@ func (d *DNS) askKept(q []byte) ([]byte, error) {
 		}
 		return ans, nil
 	case <-time.After(5 * time.Second):
-
-		dc.close()
+		// One lost answer (common on slow links such as SlowDNS) no longer
+		// tears down the connection and every query waiting on it; only a
+		// run of misses means the connection itself is stuck.
+		dc.mu.Lock()
+		delete(dc.pending, id)
+		dc.misses++
+		stuck := dc.misses >= 3
+		dc.mu.Unlock()
+		if stuck {
+			dc.close()
+		}
 		return nil, errors.New("dns: no answer in 5 s")
 	}
 }
@@ -217,6 +229,7 @@ func (dc *dnsConn) read() {
 		dc.mu.Lock()
 		w, ok := dc.pending[id]
 		delete(dc.pending, id)
+		dc.misses = 0
 		dc.mu.Unlock()
 		if ok {
 			binary.BigEndian.PutUint16(ans, w.id)

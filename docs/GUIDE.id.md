@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.7.9**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Semua fitur sampai **versi 1.8.0**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -55,8 +55,8 @@ opkg print-architecture  # OpenWrt 23.05 dan 24.10
 2. Pasang:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.9_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.7.9_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Buka **Services › Tomato Tunnel**.
@@ -367,7 +367,7 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 ### Telegram, Appearance, About & update
 
 - **Telegram**: [bagian 13](#13-bot-telegram).
-- **Appearance**: enam banner, gambar sendiri (JPG/PNG/WebP, ~1200×200, maks 500 KB), atau tanpa banner.
+- **Appearance**: tujuh banner (Christmas baru), gambar sendiri (JPG/PNG/WebP, ~1200×200, maks 500 KB), atau tanpa banner.
 - **About & update**: [bagian 15](#15-update).
 
 ## 13. Bot Telegram
@@ -475,6 +475,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 | 1.7.7 | SlowDNS sekitar 2× lebih cepat di operator yang memperlambat tiap aliran UDP (query lewat 4 port UDP, satu query tambahan per jawaban), log menampilkan "SlowDNS stream opened" sekali per koneksi, bukan sekali per koneksi Xray, statistik debug tidak lagi ikut di build rilis |
 | 1.7.8 | Speed SlowDNS tidak turun lagi: di 1.7.7 download melambat setelah satu-dua menit (beberapa query tak terjawab terus mengecilkan jumlah query yang berjalan), sekarang hanya dikecilkan kalau lebih dari 5 % tidak terjawab; A/AAAA tidak macet lagi (query lebih pendek, tanpa batas query berjalan), buffer socket UDP lebih besar |
 | 1.7.9 | Auto start saat boot menunggu modem/WAN siap (router tidak lag lagi sampai tidak dapat IP), SSH lebih jarang reconnect (sesi yang sedang ramai data tidak diputus hanya karena satu keepalive lambat, perlu dua kali gagal), start lebih cepat (jeda retry lebih pendek), YouTube/streaming lewat Xray lebih lancar (buffer per koneksi lebih besar sesuai RAM router), Change IP lewat ADB mengecek IP data seluler HP dan menunggu data seluler kembali |
+| 1.8.0 | Lebih ringan dan aman di router kecil: service tidak restart tanpa henti, start/stop/Change IP/update tidak bisa jalan dobel, DNS LAN pulih setelah crash apa pun, uninstall menghentikan semua proses dan membersihkan semuanya; CPU lebih hemat (tabel nama DNS, baca config, LuCI berhenti polling saat tab tersembunyi, memori lebih kecil di router 256 MB ke bawah); reconnect lebih cepat (alamat server diingat, tidak menunggu 20–40 s karena DNS operator lambat, tidak ada lagi NAT64 "network is unreachable"); banner Natal |
 
 ---
 

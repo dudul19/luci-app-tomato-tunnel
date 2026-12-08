@@ -55,6 +55,13 @@ func Run(ctx context.Context, c config.ChangeIP, wan string, log Logger) Result 
 		res.Error = "no Change IP method is set (Settings › Change IP)"
 		return res
 	}
+	unlock, ok := tryLock()
+	if !ok {
+		res.Error = "already changing IP"
+		log.Warnf("changeip", "Change IP is already running, request ignored")
+		return res
+	}
+	defer unlock()
 	dev := wan
 	if d := IfaceDevice(c.Iface); d != "" {
 		dev = d

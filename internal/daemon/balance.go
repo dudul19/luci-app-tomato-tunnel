@@ -248,7 +248,11 @@ func (d *Daemon) balanceLoop(ctx context.Context) {
 		for _, p := range d.balanceSet(c) {
 			want[ProfileKey(p)] = p
 		}
-		d.balanceIfaces()
+		if tick%3 == 0 {
+			// ifstatus is a ubus call per account; every 15 s is plenty
+			// to notice a modem that went down.
+			d.balanceIfaces()
+		}
 		b := d.bal
 		b.mu.Lock()
 		for _, p := range c.Profiles {
@@ -304,7 +308,7 @@ func (d *Daemon) balanceIfaces() {
 		}
 	}
 	wanted, names := map[string]string{}, map[string]string{}
-	for _, p := range d.cfg.Profiles {
+	for _, p := range d.conf().Profiles {
 		if p.Wan != "" {
 			wanted[ProfileKey(p)], names[ProfileKey(p)] = p.Wan, p.Name
 		}
@@ -358,7 +362,7 @@ func (d *Daemon) balanceConnect(ctx context.Context, p config.Profile) {
 	k := ProfileKey(p)
 	np := d.newPool(p)
 	cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	err := np.Connect(cctx, d.cfg.Main.Sessions)
+	err := np.Connect(cctx, d.conf().Main.Sessions)
 	cancel()
 	b := d.bal
 	if err != nil {
@@ -543,10 +547,10 @@ func (d *Daemon) balanceCheck() {
 		ps[k] = p
 	}
 	b.mu.Unlock()
-	url, limit := d.cfg.Main.CheckURL, d.cfg.Main.CheckFail
+	url, limit := d.conf().Main.CheckURL, d.conf().Main.CheckFail
 	for k, p := range ps {
 		go func(k string, p *tunnel.Pool) {
-			ms, err := check(context.Background(), p, url, d.cfg.Main.UnifiedDelay)
+			ms, err := check(context.Background(), p, url, d.conf().Main.UnifiedDelay)
 			b.mu.Lock()
 			defer b.mu.Unlock()
 			if err == nil {
@@ -619,7 +623,7 @@ func (d *Daemon) balanceDial(main *tunnel.Pool, addr string) (net.Conn, bool, er
 		b.mu.Unlock()
 		return nil, true, tunnel.ErrNoSession
 	}
-	sticky := d.cfg.Main.BalanceSticky
+	sticky := d.conf().Main.BalanceSticky
 	skey := host
 	if g := d.siteGroup(host); g != "" {
 		sticky, skey = true, "@"+g

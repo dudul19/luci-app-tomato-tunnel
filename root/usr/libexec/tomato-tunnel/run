@@ -1,0 +1,17 @@
+#!/bin/sh
+# procd runs the tunnel through this wrapper so the network is always put
+# back when the daemon ends, however it ends. A clean stop cleans up inside
+# the daemon already; a crash, an OOM kill or a kill -9 does not, and once
+# procd gives up respawning, LAN DNS would stay pointed at a port nobody
+# answers. The daemon gets SIGTERM if this wrapper itself is killed.
+TT_WRAPPED=1 /usr/bin/tomato-tunnel run "$@" &
+pid=$!
+trap 'kill -TERM $pid 2>/dev/null' TERM INT
+wait $pid
+rc=$?
+while kill -0 $pid 2>/dev/null; do
+	wait $pid
+	rc=$?
+done
+/usr/libexec/tomato-tunnel/net.sh down >/dev/null 2>&1
+exit $rc

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/dudul19/tomato-tunnel/internal/config"
+	"github.com/dudul19/tomato-tunnel/internal/netx"
 )
 
 type XrayOpts struct {
@@ -468,15 +469,7 @@ func (p *Pool) slowDNSForward(ctx context.Context) (int, error) {
 	p.mu.Unlock()
 	port := ln.Addr().(*net.TCPAddr).Port
 	p.Log.Infof("dns", "SlowDNS ready (NS %s), Xray goes through it", pr.DNSDomain)
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go p.dnsRelay(c)
-		}
-	}()
+	go netx.Serve(ln, p.dnsRelay)
 	return port, nil
 }
 

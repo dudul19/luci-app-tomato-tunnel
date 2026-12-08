@@ -63,7 +63,7 @@ func (d *Daemon) wanReady(p config.Profile) bool {
 	if wanCheck() {
 		return true
 	}
-	wan := d.cfg.Main.WanIface
+	wan := d.conf().Main.WanIface
 	if p.Wan != "" {
 		wan = ifaceDev(p.Wan)
 	}

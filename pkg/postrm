@@ -2,5 +2,8 @@
 [ -n "${IPKG_INSTROOT}" ] && exit 0
 rm -f /tmp/luci-indexcache* 2>/dev/null
 rm -rf /tmp/luci-modulecache 2>/dev/null
+rm -rf /var/run/tomato-tunnel /var/lock/tomato-tunnel-*.lock 2>/dev/null
+# The package ships fw4 includes (/usr/share/nftables.d, tt0 and Tailscale
+# rules); they leave the live ruleset only when fw4 reloads.
 [ -x /sbin/fw4 ] && fw4 -q reload
 exit 0

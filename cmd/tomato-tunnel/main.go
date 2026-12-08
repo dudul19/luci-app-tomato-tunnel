@@ -53,6 +53,7 @@ const selfGID = 65534
 
 func main() {
 	daemon.Version = version
+	tuneMemory()
 	if os.Getuid() == 0 && os.Getgid() != selfGID {
 		syscall.Setgid(selfGID)
 	}

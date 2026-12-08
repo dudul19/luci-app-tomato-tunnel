@@ -5,6 +5,23 @@ INIT=/etc/init.d/tomato-tunnel
 BANNER=/etc/tomato-tunnel/banner.img
 WWW=/www/luci-static/tomato-tunnel
 
+# lock NAME [SECONDS]: hold /var/lock/tomato-tunnel-NAME.lock on fd 9 for
+# the rest of this script (and for any background child, which inherits
+# fd 9). With SECONDS it waits that long for the lock, without it fails at
+# once. BusyBox flock has no -w, so the wait is a loop of flock -n. Without
+# flock (very old busybox) it does nothing and the call goes ahead.
+lock() {
+	command -v flock >/dev/null 2>&1 || return 0
+	mkdir -p /var/lock
+	exec 9>"/var/lock/tomato-tunnel-$1.lock"
+	local i=0
+	while ! flock -n 9; do
+		[ "$i" -lt "${2:-0}" ] || return 1
+		sleep 1
+		i=$((i + 1))
+	done
+}
+
 running() {
 	[ -f "$RUN/status.json" ] || return 1
 	pid=$(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' "$RUN/status.json")
@@ -108,6 +125,10 @@ case "$1" in
 			echo "changeip $target" >> "$RUN/cmd"
 			kill -USR2 "$pid"
 		else
+			if command -v flock >/dev/null 2>&1 && ! flock -n /var/lock/tomato-tunnel-changeip.lock true 2>/dev/null; then
+				echo busy
+				exit 0
+			fi
 			mkdir -p "$RUN"
 			if command -v setsid >/dev/null 2>&1; then
 				( setsid "$BIN" changeip $target >/dev/null 2>&1 < /dev/null & ) >/dev/null 2>&1
@@ -162,6 +183,7 @@ case "$1" in
 		fi
 		;;
 	start|stop|restart)
+		lock service 120 || { echo busy; exit 0; }
 		"$INIT" "$1" >/dev/null 2>&1
 		echo ok
 		;;
@@ -172,11 +194,21 @@ case "$1" in
 		what=${1#schedule-}
 		echo "$(date +%H:%M:%S)  schedule Tunnel $( [ "$what" = start ] && echo on || echo off ) by schedule" >> "$RUN/tunnel.log"
 		logger -t tomato-tunnel "schedule: tunnel $what"
+		lock service 120 || { echo busy; exit 0; }
 		"$INIT" "$what" >/dev/null 2>&1
 		echo ok
 		;;
 	log)
 		tail -n "${2:-1000}" "$RUN/tunnel.log" 2>/dev/null
+		;;
+	log-if)
+		# log-if N SIZE: first line is the log size; the last N lines follow
+		# only when the size differs from SIZE, so an unchanged log costs
+		# LuCI nothing but one number.
+		size=$(wc -c < "$RUN/tunnel.log" 2>/dev/null || echo 0)
+		size=$((size + 0))
+		echo "$size"
+		[ "$size" = "${3:-}" ] || tail -n "${2:-1000}" "$RUN/tunnel.log" 2>/dev/null
 		;;
 	clear-log)
 		: > "$RUN/tunnel.log" 2>/dev/null
@@ -191,6 +223,7 @@ case "$1" in
 		"$BIN" update check
 		;;
 	update-install)
+		lock update || { echo busy; exit 0; }
 		mkdir -p "$RUN"
 		echo "starting" > "$RUN/update.log"
 		if command -v setsid >/dev/null 2>&1; then
@@ -204,6 +237,7 @@ case "$1" in
 		cat "$RUN/update.log" 2>/dev/null
 		;;
 	xray-install|xray-remove)
+		lock update || { echo busy; exit 0; }
 		mkdir -p "$RUN"
 		echo "starting" > "$RUN/xray.log"
 		act=${1#xray-}
@@ -282,7 +316,7 @@ case "$1" in
 		fi
 		;;
 	*)
-		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|switch <id>|policy <p>|cancel-switch|latency|latency-cached|conns|log|clear-log|test <id>|update-check|update-install|update-log|update-cached|xray-version|xray-system|xray-install|xray-remove|xray-log|ifaces|wanlist|banner-set|banner-clear|bot-status|bot-pair|bot-restart|bot-test" >&2
+		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|switch <id>|policy <p>|cancel-switch|latency|latency-cached|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|xray-version|xray-system|xray-install|xray-remove|xray-log|ifaces|wanlist|banner-set|banner-clear|bot-status|bot-pair|bot-restart|bot-test" >&2
 		exit 2
 		;;
 esac

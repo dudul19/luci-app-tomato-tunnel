@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dudul19/tomato-tunnel/internal/logx"
+	"github.com/dudul19/tomato-tunnel/internal/netx"
 )
 
 type Upstream interface {
@@ -47,15 +48,7 @@ func (s *Socks) Start() error {
 		return err
 	}
 	s.ln = ln
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go s.handle(c)
-		}
-	}()
+	go netx.Serve(ln, s.handle)
 	return nil
 }
 

@@ -3,7 +3,29 @@
 [ "$1" = upgrade ] && exit 0
 /etc/init.d/tomato-tunnel-bot stop >/dev/null 2>&1
 /etc/init.d/tomato-tunnel-bot disable >/dev/null 2>&1
+# stop waits (bounded) for the daemon to exit and runs net.sh down itself.
 /etc/init.d/tomato-tunnel stop >/dev/null 2>&1
-/usr/libexec/tomato-tunnel/net.sh down >/dev/null 2>&1
 /etc/init.d/tomato-tunnel disable >/dev/null 2>&1
+# Anything still running from the package: a Change IP, an update or Xray
+# install started from LuCI, an account test, a latency run, or a leftover
+# Xray / TUN helper. TERM first, then KILL what is left.
+tt_pids() {
+	for p in /proc/[0-9]*; do
+		case "$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null)" in
+			/usr/bin/tomato-tunnel*|/usr/libexec/tomato-tunnel/*) echo "${p#/proc/}" ;;
+		esac
+	done
+}
+for sig in TERM KILL; do
+	pids=$(tt_pids)
+	[ -n "$pids" ] || break
+	kill -$sig $pids 2>/dev/null
+	sleep 2
+done
+/usr/libexec/tomato-tunnel/net.sh down >/dev/null 2>&1
+# Scheduled tunnel on/off lines would call a script that is about to go.
+if grep -q '# tomato-tunnel schedule' /etc/crontabs/root 2>/dev/null; then
+	sed -i '/# tomato-tunnel schedule/d' /etc/crontabs/root
+	/etc/init.d/cron restart >/dev/null 2>&1
+fi
 exit 0

@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/dudul19/tomato-tunnel/internal/logx"
+	"github.com/dudul19/tomato-tunnel/internal/netx"
 )
 
 type Redir struct {
@@ -20,15 +21,7 @@ func (r *Redir) Start() error {
 		return err
 	}
 	r.ln = ln
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go r.handle(c)
-		}
-	}()
+	go netx.Serve(ln, r.handle)
 	return nil
 }
 

@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.7.9**, in short.
+Every feature up to **version 1.8.0**, in short.
 
 ## Contents
 
@@ -55,8 +55,8 @@ opkg print-architecture  # OpenWrt 23.05 and 24.10
 2. Install:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.7.9_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.7.9_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Open **Services › Tomato Tunnel**.
@@ -367,7 +367,7 @@ Each line: **time**, **days**, **action**, value, **until**.
 ### Telegram, Appearance, About & update
 
 - **Telegram**: [section 13](#13-telegram-bot).
-- **Appearance**: six banners, your own image (JPG/PNG/WebP, ~1200×200, max 500 KB), or none.
+- **Appearance**: seven banners (Christmas is new), your own image (JPG/PNG/WebP, ~1200×200, max 500 KB), or none.
 - **About & update**: [section 15](#15-update).
 
 ## 13. Telegram bot
@@ -475,6 +475,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 | 1.7.7 | SlowDNS about twice as fast on carriers that slow down each UDP flow (queries over 4 UDP ports, one extra query per answer), the log shows "SlowDNS stream opened" once per connection instead of once per Xray connection, debug statistics no longer end up in the release build |
 | 1.7.8 | SlowDNS keeps its speed: in 1.7.7 the download dropped after a minute or two (a few unanswered queries kept shrinking the number of queries in flight), now it only shrinks when more than 5 % go unanswered; A/AAAA no longer stall (shorter queries, no in-flight limit), bigger UDP socket buffers |
 | 1.7.9 | Auto start at boot waits for the modem/WAN (no more router lag with no IP), SSH reconnects less (a session busy with data is not dropped for one slow keepalive, two misses needed), faster start (shorter retry delays), smoother YouTube/streaming over Xray (bigger per-connection buffer by router RAM), Change IP over ADB checks the phone's mobile data IP and waits for mobile data to come back |
+| 1.8.0 | Lighter and safer on small routers: the service no longer restarts without end, start/stop/Change IP/update cannot run twice at once, the LAN DNS comes back after any crash, uninstall stops every process and cleans up; less CPU (DNS name table, config reads, LuCI stops polling in a hidden tab, less memory on routers with 256 MB or less); faster reconnect (the server address is remembered, no more 20 to 40 s wait on a slow carrier DNS, no more NAT64 "network is unreachable"); Christmas banner |
 
 ---
 

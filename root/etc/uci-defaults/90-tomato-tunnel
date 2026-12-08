@@ -9,7 +9,7 @@ config main 'main'
 	option socks_port '1080'
 	option sessions '1'
 	option check_url 'http://cp.cloudflare.com/generate_204'
-	option check_interval '5'
+	option check_interval '10'
 	option check_fail '3'
 	option failover '1'
 	option policy 'fallback'
@@ -19,11 +19,18 @@ config main 'main'
 	option dns_mode 'tunnel'
 	option dns_server '1.1.1.1'
 	option manage_dnsmasq '1'
-	option banner 'tomato'
+	option banner 'xmas'
+	option banner_edition 'xmas2026'
 	option log_level 'info'
 	option update_channel 'stable'
 	option update_check '1'
 CFG
+fi
+# Seasonal banner: switch to it once per edition (install or update); a later choice by the user is kept.
+if [ "$(uci -q get tomato-tunnel.main.banner_edition)" != xmas2026 ]; then
+	uci set tomato-tunnel.main.banner=xmas
+	uci set tomato-tunnel.main.banner_edition=xmas2026
+	uci commit tomato-tunnel
 fi
 if ! uci -q get tomato-tunnel.bot >/dev/null; then
 	uci set tomato-tunnel.bot=bot

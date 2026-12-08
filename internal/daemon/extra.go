@@ -30,18 +30,18 @@ func (d *Daemon) usageTick(now time.Time, persist bool) {
 	if d.use == nil {
 		return
 	}
-	if d.cfg.Main.NetMode == "tun" && d.netUp {
+	if d.conf().Main.NetMode == "tun" && d.netUp {
 		if cur, ok := usage.ReadDevices(); ok {
 			d.use.AddDevices(now, cur, usage.Leases(LeasesFile))
 		}
 	}
 	d.use.Save(now, persist)
-	rx, tx, _ := d.use.Period(now, d.cfg.Main.UsageResetDay)
+	rx, tx, _ := d.use.Period(now, d.conf().Main.UsageResetDay)
 	trx, ttx := d.use.Today(now)
 	d.mu.Lock()
 	d.st.PeriodBytes = rx + tx
 	d.st.TodayBytes = trx + ttx
-	d.st.QuotaGB = d.cfg.Main.UsageQuotaGB
+	d.st.QuotaGB = d.conf().Main.UsageQuotaGB
 	d.mu.Unlock()
 }
 
@@ -77,28 +77,30 @@ func (d *Daemon) reloadSettings() {
 	if err != nil {
 		return
 	}
-	m := &d.cfg.Main
-	m.IP, m.ExpiryWarn, m.UsageResetDay, m.UsageQuotaGB = c.Main.IP, c.Main.ExpiryWarn, c.Main.UsageResetDay, c.Main.UsageQuotaGB
-	m.IPTarget, m.Modems = c.Main.IPTarget, c.Main.Modems
-	m.BalanceSticky = c.Main.BalanceSticky
-	m.FallbackBack, m.BlockQUIC, m.QUICMode = c.Main.FallbackBack, c.Main.BlockQUIC, c.Main.QUICMode
+	d.setConf(func(x *config.Config) {
+		m := &x.Main
+		m.IP, m.ExpiryWarn, m.UsageResetDay, m.UsageQuotaGB = c.Main.IP, c.Main.ExpiryWarn, c.Main.UsageResetDay, c.Main.UsageQuotaGB
+		m.IPTarget, m.Modems = c.Main.IPTarget, c.Main.Modems
+		m.BalanceSticky = c.Main.BalanceSticky
+		m.FallbackBack, m.BlockQUIC, m.QUICMode = c.Main.FallbackBack, c.Main.BlockQUIC, c.Main.QUICMode
+		m.UpdateCheck, m.UpdateRepo, m.UpdateChannel = c.Main.UpdateCheck, c.Main.UpdateRepo, c.Main.UpdateChannel
+		if len(c.Profiles) > 0 {
+			x.Profiles = c.Profiles
+		}
+	})
 	go d.modemStatus()
-	m.UpdateCheck, m.UpdateRepo, m.UpdateChannel = c.Main.UpdateCheck, c.Main.UpdateRepo, c.Main.UpdateChannel
-	if len(c.Profiles) > 0 {
-		d.cfg.Profiles = c.Profiles
-	}
 	d.log.Infof("config", "Settings reloaded")
 }
 
 func (d *Daemon) reloadProfiles() {
 	if c, err := config.Load(d.cfgPath); err == nil && len(c.Profiles) > 0 {
-		d.cfg.Profiles = c.Profiles
+		d.setConf(func(x *config.Config) { x.Profiles = c.Profiles })
 	}
 }
 
 func (d *Daemon) warnExpiry() {
 	now := time.Now()
-	for _, p := range d.cfg.Profiles {
+	for _, p := range d.conf().Profiles {
 		t, ok := p.ExpiryTime()
 		if !ok {
 			continue
@@ -106,7 +108,7 @@ func (d *Daemon) warnExpiry() {
 		left := t.Sub(now)
 		if left < 0 {
 			d.log.Warnf("expiry", "%s expired on %s", p.Name, t.Format("2 Jan"))
-		} else if left < time.Duration(d.cfg.Main.ExpiryWarn+1)*24*time.Hour {
+		} else if left < time.Duration(d.conf().Main.ExpiryWarn+1)*24*time.Hour {
 			d.log.Warnf("expiry", "%s expires in %s (%s)", p.Name, daysText(left), t.Format("2 Jan 15:04"))
 		}
 	}
@@ -128,10 +130,12 @@ func (d *Daemon) changeIP(ctx context.Context, why, target string) (changeip.Res
 		return changeip.Result{Error: "already changing IP"}, false
 	}
 	defer d.ipBusy.Store(false)
-	c := d.cfg
+	c := d.conf()
 	if fresh, err := config.Load(d.cfgPath); err == nil {
 		c = fresh
-		d.cfg.Main.IP, d.cfg.Main.IPTarget, d.cfg.Main.Modems = fresh.Main.IP, fresh.Main.IPTarget, fresh.Main.Modems
+		d.setConf(func(x *config.Config) {
+			x.Main.IP, x.Main.IPTarget, x.Main.Modems = fresh.Main.IP, fresh.Main.IPTarget, fresh.Main.Modems
+		})
 	}
 	ms := c.Main.Modems
 	if len(ms) == 0 {
@@ -224,10 +228,10 @@ func (d *Daemon) setModem(id string, f func(*ModemStatus)) {
 }
 
 func (d *Daemon) modemStatus() {
-	ms := d.cfg.Main.Modems
+	ms := d.conf().Main.Modems
 	tun := config.ChangeIP{}
 	if len(ms) > 0 {
-		tun = tunnelModem(ms, d.cfg.Main.WanIface)
+		tun = tunnelModem(ms, d.conf().Main.WanIface)
 	}
 	ips := make([]string, len(ms))
 	for i, m := range ms {
@@ -293,5 +297,5 @@ func defaultDev() string {
 }
 
 func (d *Daemon) ipEnabled() bool {
-	return len(d.cfg.Main.Modems) > 0
+	return len(d.conf().Main.Modems) > 0
 }

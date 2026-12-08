@@ -36,7 +36,11 @@ type flowTable struct {
 	m     map[uint64]*flow
 	names map[string]nameEntry
 	last  time.Time
+
+	pruned time.Time
 }
+
+const maxNames = 20000
 
 type nameEntry struct {
 	name string
@@ -75,13 +79,29 @@ func (t *flowTable) learnName(name string, ips []net.IP, ttl uint32) {
 	if t.names == nil {
 		t.names = map[string]nameEntry{}
 	}
-	if len(t.names) > 20000 {
+	// Keep the IP→name table bounded without scanning it on every answer:
+	// prune at most once a minute, and if every entry is still fresh, drop
+	// half of them (map order is random) rather than grow without end.
+	if len(t.names) > maxNames && time.Since(t.pruned) > time.Minute {
 		now := time.Now()
+		t.pruned = now
 		for k, e := range t.names {
 			if now.After(e.exp) {
 				delete(t.names, k)
 			}
 		}
+		if len(t.names) > maxNames*3/4 {
+			n := len(t.names) / 2
+			for k := range t.names {
+				if n <= 0 {
+					break
+				}
+				delete(t.names, k)
+				n--
+			}
+		}
+	} else if len(t.names) > maxNames*2 {
+		clear(t.names)
 	}
 	for _, ip := range ips {
 		t.names[ip.String()] = nameEntry{name, exp}

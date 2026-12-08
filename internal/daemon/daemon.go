@@ -41,6 +41,19 @@ const TunName = "tt0"
 
 const HistLen = 30
 
+// conf returns the live settings. They are never changed in place: setConf
+// swaps in a changed copy, so a reader on another goroutine always sees a
+// whole, consistent config.
+func (d *Daemon) conf() *config.Config { return d.cfgp.Load() }
+
+func (d *Daemon) setConf(f func(c *config.Config)) {
+	d.cfgMu.Lock()
+	defer d.cfgMu.Unlock()
+	n := *d.cfgp.Load()
+	f(&n)
+	d.cfgp.Store(&n)
+}
+
 func envOr(k, def string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
@@ -94,7 +107,8 @@ type Status struct {
 }
 
 type Daemon struct {
-	cfg     *config.Config
+	cfgp    atomic.Pointer[config.Config]
+	cfgMu   sync.Mutex
 	cfgPath string
 	log     *logx.Logger
 	pool    atomic.Pointer[tunnel.Pool]
@@ -176,7 +190,7 @@ func (d *Daemon) track(c net.Conn, addr, account string) net.Conn {
 }
 
 func (d *Daemon) BlockQUIC() bool {
-	switch d.cfg.Main.QUICMode {
+	switch d.conf().Main.QUICMode {
 	case "on":
 		return true
 	case "off":
@@ -275,9 +289,10 @@ func Run(cfgPath string, foreground bool) error {
 		return err
 	}
 	log.SetLevel(cfg.Main.LogLevel)
-	d := &Daemon{cfg: cfg, cfgPath: cfgPath, log: log,
+	d := &Daemon{cfgPath: cfgPath, log: log,
 		switchCh: make(chan string, 1), autoKick: make(chan struct{}, 1), autoRes: make(chan LatencyReport, 1),
 		ipCh: make(chan string, 1), lastIP: map[string]time.Time{}, bal: newBalancer(), use: usage.Load(UsageFile, UsageLiveFile), lastIPChange: time.Now()}
+	d.cfgp.Store(cfg)
 	d.st = Status{State: "starting", NetMode: cfg.Main.NetMode, Policy: cfg.Main.Policy, Version: Version, PID: os.Getpid()}
 	os.Remove(CmdFile)
 	d.writeStatus()
@@ -292,6 +307,7 @@ func Run(cfgPath string, foreground bool) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	sig := make(chan os.Signal, 4)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGUSR1, syscall.SIGUSR2)
+	dieWithParent()
 	go func() {
 		for s := range sig {
 			if s == syscall.SIGUSR1 {
@@ -307,6 +323,11 @@ func Run(cfgPath string, foreground bool) error {
 			return
 		}
 	}()
+
+	// A crash or a power cut can leave routes, nft tables or the dnsmasq
+	// redirect behind. procd respawns only the binary (not start_service),
+	// so clean up here before anything else is set up.
+	netScript(append(os.Environ(), "TUN="+TunName, "LAN="+cfg.Main.LanIface), "down")
 
 	if err := d.startServices(); err != nil {
 		log.Errorf("start", "%v", err)
@@ -330,7 +351,7 @@ func Run(cfgPath string, foreground bool) error {
 }
 
 func (d *Daemon) startServices() error {
-	m := d.cfg.Main
+	m := d.conf().Main
 	socks := &proxy.Socks{Addr: net.JoinHostPort(m.SocksListen, strconv.Itoa(m.SocksPort)), Up: d, Log: d.log}
 	if err := socks.Start(); err != nil {
 		return fmt.Errorf("SOCKS5 %s: %v", socks.Addr, err)
@@ -358,11 +379,11 @@ func (d *Daemon) policy() string {
 	if v, ok := d.pol.Load().(string); ok && v != "" {
 		return v
 	}
-	return d.cfg.Main.Policy
+	return d.conf().Main.Policy
 }
 
 func (d *Daemon) reorder(id string) []config.Profile {
-	c := *d.cfg
+	c := *d.conf()
 	c.Main.Profile = id
 	return c.Ordered()
 }
@@ -381,9 +402,9 @@ func (d *Daemon) waitOrSwitch(ctx context.Context, dur time.Duration) string {
 
 func (d *Daemon) takeSwitch(id string) ([]config.Profile, bool) {
 	if c, err := config.Load(d.cfgPath); err == nil && len(c.Profiles) > 0 {
-		d.cfg.Profiles = c.Profiles
+		d.setConf(func(x *config.Config) { x.Profiles = c.Profiles })
 	}
-	p, ok := d.cfg.Find(id)
+	p, ok := d.conf().Find(id)
 	if !ok {
 		d.log.Errorf("switch", "Profile %s not found", id)
 		return nil, false
@@ -413,7 +434,7 @@ func (d *Daemon) activate(pool *tunnel.Pool, countReconnect bool) {
 }
 
 func (d *Daemon) hevTarget() (string, int) {
-	m := d.cfg.Main
+	m := d.conf().Main
 	if p := d.pool.Load(); p != nil && p.IsXray() && !d.balancing() {
 		if port := p.XrayPort(); port > 0 {
 			return "127.0.0.1", port
@@ -427,7 +448,7 @@ func (d *Daemon) hevTarget() (string, int) {
 }
 
 func (d *Daemon) retargetHev() {
-	if d.cfg.Main.NetMode != "tun" || !d.netUp || d.hev == nil {
+	if d.conf().Main.NetMode != "tun" || !d.netUp || d.hev == nil {
 		return
 	}
 	if _, port := d.hevTarget(); port == d.hevPort {
@@ -438,7 +459,7 @@ func (d *Daemon) retargetHev() {
 		d.log.Errorf("tun", "%v", err)
 		return
 	}
-	exec.Command(NetScript, "routes").Run()
+	netScript(nil, "routes")
 }
 
 const IdleTCP = tunnel.IdleTCP
@@ -461,7 +482,7 @@ func XrayOpts(m config.Main) tunnel.XrayOpts {
 }
 
 func (d *Daemon) newPool(p config.Profile) *tunnel.Pool {
-	m := d.cfg.Main
+	m := d.conf().Main
 	iface := m.WanIface
 	if p.Wan != "" {
 		iface = ifaceDev(p.Wan)
@@ -494,8 +515,8 @@ func (d *Daemon) loginFailed(key string) bool {
 }
 
 func (d *Daemon) supervise(ctx context.Context) {
-	m := d.cfg.Main
-	profiles := d.cfg.Ordered()
+	m := d.conf().Main
+	profiles := d.conf().Ordered()
 	pi := 0
 	fails := 0
 	rounds := 0
@@ -574,7 +595,7 @@ func (d *Daemon) supervise(ctx context.Context) {
 						rounds++
 					}
 				}
-				if ip := d.cfg.Main.IP; d.ipEnabled() && ip.AfterFails && d.failRun >= ip.AfterN && !errors.Is(err, tunnel.ErrAuth) && d.wanReady(p) {
+				if ip := d.conf().Main.IP; d.ipEnabled() && ip.AfterFails && d.failRun >= ip.AfterN && !errors.Is(err, tunnel.ErrAuth) && d.wanReady(p) {
 					d.failRun = 0
 					d.changeIP(ctx, fmt.Sprintf("%d failed connects in a row", ip.AfterN), "")
 				}
@@ -656,7 +677,7 @@ func (d *Daemon) trySwitch(ctx context.Context, cur *tunnel.Pool, id, why string
 		d.log.Okf("switch", "%sMaking %s the main account, its Balance session is already up", why, p.Name)
 		return np, order, nil
 	}
-	m := d.cfg.Main
+	m := d.conf().Main
 	d.log.Warnf("switch", "%sSwitching to %s, %s stays up until it is ready", why, p.Name, cur.P.Name)
 	d.set(func(s *Status) { s.Switching = p.Name })
 	sctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -695,7 +716,7 @@ func (d *Daemon) startMeasure(ctx context.Context) {
 	if p := d.pool.Load(); p != nil {
 		cur = ProfileKey(p.P)
 	}
-	for _, p := range d.cfg.Profiles {
+	for _, p := range d.conf().Profiles {
 		if p.Dashboard || ProfileKey(p) == cur {
 			profiles = append(profiles, p)
 		}
@@ -707,7 +728,7 @@ func (d *Daemon) measureOf(ctx context.Context, profiles []config.Profile) {
 	if len(profiles) == 0 || !d.measuring.CompareAndSwap(false, true) {
 		return
 	}
-	m := d.cfg.Main
+	m := d.conf().Main
 	go func() {
 		defer d.measuring.Store(false)
 		rep := Measure(ctx, m, profiles, 30*time.Second)
@@ -725,7 +746,7 @@ func (d *Daemon) bestOf(rep LatencyReport, cur config.Profile) (string, int64, i
 		curMS = r.MS
 	}
 	best, bestMS := "", int64(-1)
-	for _, p := range d.cfg.Profiles {
+	for _, p := range d.conf().Profiles {
 		k := ProfileKey(p)
 		if k == ProfileKey(cur) {
 			continue
@@ -742,7 +763,7 @@ func (d *Daemon) bestOf(rep LatencyReport, cur config.Profile) (string, int64, i
 }
 
 func (d *Daemon) monitor(ctx context.Context, pool *tunnel.Pool) monResult {
-	m := d.cfg.Main
+	m := d.conf().Main
 	since := time.Now()
 	t := time.NewTicker(time.Duration(m.CheckInterval) * time.Second)
 	defer t.Stop()
@@ -766,7 +787,7 @@ func (d *Daemon) monitor(ctx context.Context, pool *tunnel.Pool) monResult {
 		case <-sched.C:
 			go d.modemStatus()
 			tun := false
-			for _, m := range d.cfg.Main.Modems {
+			for _, m := range d.conf().Main.Modems {
 				last, ok := d.lastIP[m.ID]
 				if !ok {
 					last = d.lastIPChange
@@ -886,7 +907,7 @@ func (d *Daemon) totalRX() int64 {
 }
 
 func (d *Daemon) fallbackHome(cur *tunnel.Pool) (config.Profile, bool) {
-	if cur == nil || d.policy() != "fallback" || !d.cfg.Main.FallbackBack {
+	if cur == nil || d.policy() != "fallback" || !d.conf().Main.FallbackBack {
 		return config.Profile{}, false
 	}
 	c, err := config.Load(d.cfgPath)
@@ -946,6 +967,12 @@ func (d *Daemon) handleCmds(ctx context.Context) {
 			t := ""
 			if len(f) > 1 {
 				t = f[1]
+			}
+			if d.ipBusy.Load() {
+				// A second press while the radio is still toggling would
+				// queue a second change right after the first one.
+				d.log.Infof("changeip", "Change IP is already running, extra request ignored")
+				continue
 			}
 			select {
 			case d.ipCh <- t:
@@ -1016,6 +1043,7 @@ func shortErr(err error) string {
 
 func (d *Daemon) fetchIP(pool *tunnel.Pool) {
 	tr := &http.Transport{DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) { return pool.Dial(addr) }}
+	defer tr.CloseIdleConnections()
 	cl := &http.Client{Transport: tr, Timeout: 15 * time.Second}
 	resp, err := cl.Get("http://ip-api.com/json/?fields=query,country,isp,as")
 	if err != nil {
@@ -1043,7 +1071,7 @@ func (d *Daemon) countReconnect() {
 }
 
 func (d *Daemon) netSetup() error {
-	m := d.cfg.Main
+	m := d.conf().Main
 	if m.NetMode == "tun" {
 		if err := d.startHev(); err != nil {
 			return err
@@ -1054,9 +1082,7 @@ func (d *Daemon) netSetup() error {
 		"REDIR_PORT="+strconv.Itoa(m.RedirPort), "DNS_PORT="+strconv.Itoa(m.DNSPort),
 		"DNS_MODE="+m.DNSMode, "MANAGE_DNSMASQ="+b2s(m.ManageDnsmasq),
 		"BYPASS="+strings.Join(m.Bypass, " "), "BYPASS_ID="+b2s(m.BypassID), "ROUTER_SELF="+b2s(m.RouterSelf))
-	cmd := exec.Command(NetScript, "up")
-	cmd.Env = env
-	out, err := cmd.CombinedOutput()
+	out, err := netScript(env, "up")
 	if s := strings.TrimSpace(string(out)); s != "" {
 		d.log.Debugf("net", "%s", s)
 	}
@@ -1079,8 +1105,21 @@ func (d *Daemon) netSetup() error {
 	return nil
 }
 
+// netScript runs net.sh with a time limit, so a stuck nft, ip or dnsmasq
+// restart can never hold the tunnel (or a stop) forever. net.sh itself takes
+// a lock, so calls from the daemon, the init script and the package scripts
+// run one after another, never on top of each other.
+func netScript(env []string, arg string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, NetScript, arg)
+	cmd.Env = env
+	cmd.WaitDelay = 5 * time.Second
+	return cmd.CombinedOutput()
+}
+
 func (d *Daemon) startHev() error {
-	m := d.cfg.Main
+	m := d.conf().Main
 	bin := "/usr/libexec/tomato-tunnel/hev-socks5-tunnel"
 	if st, err := os.Stat(bin); err != nil || st.Mode()&0111 == 0 {
 		b, err := exec.LookPath("hev-socks5-tunnel")
@@ -1178,7 +1217,7 @@ func killStaleHev(conf string) {
 }
 
 func (d *Daemon) ensureHev() {
-	if d.cfg.Main.NetMode != "tun" || !d.netUp || d.hev == nil {
+	if d.conf().Main.NetMode != "tun" || !d.netUp || d.hev == nil {
 		return
 	}
 	select {
@@ -1196,7 +1235,7 @@ func (d *Daemon) ensureHev() {
 		return
 	}
 	d.hevFails = 0
-	exec.Command(NetScript, "routes").Run()
+	netScript(nil, "routes")
 }
 
 func (d *Daemon) shutdown() {
@@ -1206,11 +1245,9 @@ func (d *Daemon) shutdown() {
 	}
 	d.usageTick(time.Now(), true)
 	if d.netUp {
-		m := d.cfg.Main
-		cmd := exec.Command(NetScript, "down")
-		cmd.Env = append(os.Environ(), "NET_MODE="+m.NetMode, "TUN="+TunName, "LAN="+m.LanIface,
-			"MANAGE_DNSMASQ="+b2s(m.ManageDnsmasq), "DNS_MODE="+m.DNSMode)
-		cmd.Run()
+		m := d.conf().Main
+		netScript(append(os.Environ(), "NET_MODE="+m.NetMode, "TUN="+TunName, "LAN="+m.LanIface,
+			"MANAGE_DNSMASQ="+b2s(m.ManageDnsmasq), "DNS_MODE="+m.DNSMode), "down")
 	}
 	if d.hev != nil && d.hev.Process != nil {
 		d.hev.Process.Signal(syscall.SIGTERM)
@@ -1314,7 +1351,7 @@ func (d *Daemon) updateLoop(ctx context.Context) {
 	sleepCtx(ctx, 2*time.Minute)
 	for ctx.Err() == nil {
 		if d.pool.Load() != nil {
-			if r, err := update.Check(d.tunnelHTTP(), d.cfg.Main.UpdateRepo, d.cfg.Main.UpdateChannel, Version); err == nil {
+			if r, err := update.Check(d.tunnelHTTP(), d.conf().Main.UpdateRepo, d.conf().Main.UpdateChannel, Version); err == nil {
 				update.Save(r)
 				if r.Available {
 					d.log.Infof("update", "Update v%s is available", r.Latest)
