@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.8.0**, in short.
+Every feature up to **version 1.8.0**.
 
 ## Contents
 
@@ -34,7 +34,7 @@ A tunnel client for OpenWrt and ImmortalWrt, controlled from LuCI (**Services �
 
 - **SSH**: like HTTP Custom, with Payload, TLS/SNI, WebSocket, Enhanced and SlowDNS.
 - **ZiVPN**: host, port and password.
-- **Xray**: VLESS, VMess, Trojan, added by pasting the link.
+- **Xray**: VLESS, VMess, Trojan.
 
 ## 2. Requirements
 
@@ -67,23 +67,21 @@ Xray accounts need the **Xray add-on**: **Settings › About & update › Instal
 
 ### Uninstall
 
-Removing the package stops the tunnel and the Telegram bot, removes its routes and firewall rules, turns off start on boot and reloads the firewall. No reboot needed.
+Tunnel, bot, routes and firewall are cleaned up automatically. No reboot needed.
 
 ```sh
 apk del luci-app-tomato-tunnel tomato-tunnel-xray       # OpenWrt 25.x
 opkg remove luci-app-tomato-tunnel tomato-tunnel-xray   # OpenWrt 23.05 / 24.10
 ```
 
-Leave out `tomato-tunnel-xray` if the Xray add-on was never installed.
-
-Accounts and settings are kept for a later reinstall. To remove them too:
+Accounts and settings are kept. To remove them:
 
 ```sh
 rm -f /etc/config/tomato-tunnel
 rm -rf /etc/tomato-tunnel
 ```
 
-Refresh LuCI and the menu is gone. If OpenClash or PassWall acts up afterwards, restart it once.
+If OpenClash or PassWall acts up, restart it once.
 
 ## 4. Quick start
 
@@ -119,17 +117,11 @@ Fields:
 - **UDPGW port**: UDP for games and calls (default `7300`, `0` = off).
 - **Allow insecure**: skip the certificate check (on by default, usual for bug hosts).
 - **SlowDNS**: NS, public key, record type, resolver, EDNS0 size and KCP window.
-  - **Record type**: Automatic tries each type. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX and SRV. Some carrier DNS only passes some types; HTTPS carries the most data per answer, A and AAAA the least.
-  - **Resolver**: **Auto** = the DNS the operator gave the modem or phone this account goes out through (for operators that block public DNS, such as XL OPOK), Cloudflare DoH, or a custom one (`1.2.3.4`, `1.2.3.4:53`, `https://…`, `dot:host:853`).
-  - **EDNS0 size** (512–4096, default 1400) and **KCP window** (default 512): leave them unless the server's seller says otherwise.
-  - **Speed** (since 1.7.7, nothing to set): queries go out over 4 UDP ports and each answer with data asks for one more, so more queries are on the way at once. Some carriers (seen on XL) slow down every single UDP flow; spread over 4 ports the download was about twice as fast in tests (7 → 13 Mbps on HTTPS). To go back to the old way for one account (`pN` = the account, see `uci show tomato-tunnel`):
-    ```sh
-    uci set tomato-tunnel.pN.dns_polls=0      # extra queries per answer, 0–4 (default 1)
-    uci set tomato-tunnel.pN.dns_sockets=1    # UDP ports, 1–16 (default 4)
-    uci commit tomato-tunnel
-    ```
-    More than the default did not help in tests and made the connection less steady.
-  - **A and AAAA** (1.7.8): each query carries at most 80 bytes of upload data, because on carrier DNS (seen on XL) answers to long queries went missing and the session stalled. They also get the extra query per answer without the in-flight limit. Expect about 1–2 Mbps on XL; HTTPS is much faster where it works.
+  - **Record type**: Automatic tries each type. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX, SRV. HTTPS is fastest, A and AAAA slowest.
+  - **Resolver**: **Auto** (operator DNS from the modem), Cloudflare DoH, or a custom one (`1.2.3.4`, `1.2.3.4:53`, `https://…`, `dot:host:853`).
+  - **EDNS0 size** (512–4096, default 1400) and **KCP window** (default 512): leave the defaults.
+  - **UDP sockets** (1, 2 or 4, default 1): UDP ports for queries. Faster on some networks, stalls on others.
+  - **Extra polls** (0–4, default 1): extra queries per answer. More = faster download, but a busy resolver may drop them.
 
 Old Dropbear servers: **Settings › Network › SSH compatibility** (Auto handles them).
 
@@ -141,16 +133,16 @@ Host, UDP port, password. TCP and UDP.
 
 VLESS, VMess or Trojan over TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with TLS or REALITY. TCP and UDP. Paste the link in **Import from link**. Needs the Xray add-on.
 
-- **Over SlowDNS**: Xray through the DNS tunnel (Tomato 3.8+ servers), with WebSocket, HTTPUpgrade or XHTTP. Same SlowDNS fields as SSH. Slow, like SSH SlowDNS.
-- **Payload**: your own HTTP request goes first, then Xray's own WebSocket / HTTPUpgrade request. TCP, WebSocket or HTTPUpgrade with Security None or TLS (not REALITY, gRPC, XHTTP or SlowDNS).
-  - **Enhanced**: payload sent in parts at `[split]`, every reply to the payload is dropped until Xray gets its answer (`101`). Without it, the first reply must already be Xray's.
-  - **Send payload** (TLS only): **Inside TLS** (after the handshake, usual) or **Before TLS** (plain text, then Xray's TLS).
+- **Over SlowDNS**: Xray over DNS (Tomato 3.8+ servers), with WebSocket, HTTPUpgrade or XHTTP. Same fields as SSH SlowDNS.
+- **Payload**: the payload goes first, then Xray's own request. TCP, WebSocket or HTTPUpgrade with Security None or TLS (not REALITY, gRPC, XHTTP or SlowDNS).
+  - **Enhanced**: sent in parts at `[split]`, replies dropped until `101`.
+  - **Send payload** (TLS only): **Inside TLS** (usual) or **Before TLS**.
   - **Bug host**, **Payload text** (same tags as SSH, empty = a simple GET), **[split] delay**, **Remote proxy**, **User-Agent**.
-  - Put the real server in **Address** and the bug host in **Bug host** / **SNI**. The server needs nothing special.
+  - Real server in **Address**, bug host in **Bug host** / **SNI**.
 
 ### Fields in every account
 
-- **Go out through**: the modem this account uses. **Auto** with one modem; with more, pick the interface (e.g. `wan (wwan0)`, `hp (usb0)`).
+- **Go out through**: the modem this account uses. **Auto** with one modem, or pick the interface (e.g. `wan (wwan0)`, `hp (usb0)`).
 - **Balance weight**: share in Balance, 1–5.
 - **Expires on**: reminder before the end; expired accounts are skipped.
 - **Show on Dashboard**: off = spare account, never used by Fallback, Auto or Balance.
@@ -164,14 +156,14 @@ VLESS, VMess or Trojan over TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with TLS
 - **Status**: state, account, uptime, **Start / Restart / Stop / Change IP**.
 - **Numbers**: live speed, downloaded, uploaded, ping, today, public IP.
 - **Traffic**: last 60 seconds.
-- **Accounts**: mode buttons, bolt icon = test every account with a real login. Click a card to switch; the current tunnel stays up until the new one connects. Card colours: SSH teal, SlowDNS purple, ZiVPN orange, VLESS blue, VMess indigo, Trojan pink.
+- **Accounts**: mode buttons, bolt icon = test every account with a real login. Click a card to switch without dropping. Card colours: SSH teal, SlowDNS purple, ZiVPN orange, VLESS blue, VMess indigo, Trojan pink.
 - **Modems**: IP and Change IP per modem (with more than one).
 - **Balance**: speed, share, ping and connections per account (Balance mode).
 - **Recent log**.
 
 ### Connections tab
 
-Live connections: device, site, account, speed, total, time. Filter by text, or click an account box. Only built while the tab is open.
+Live connections: device, site, account, speed, total, time. Can be filtered.
 
 ## 8. Modes: Manual, Fallback, Auto, Balance
 
@@ -184,7 +176,7 @@ Live connections: device, site, account, speed, total, time. Filter by text, or 
 
 ## 9. Balance
 
-Several accounts run at once, each on its own modem if you like, and the LAN connections are spread over them. Speeds add up per connection.
+Several accounts run at once (on different modems if you like), and LAN connections are spread over them.
 
 ### Several modems
 
@@ -202,17 +194,16 @@ Each modem needs its own interface (**Network › Interfaces**) with **Use defau
 - New connections take turns by weight (weights 3 and 1: A, A, B, A…).
 - UDP is shared per flow. UDP accounts: Xray, ZiVPN, SSH with UDPGW.
 - YouTube stays on one account, so videos do not break.
-- The account with the best ping becomes the main one, but only after winning 3 checks in a row, and at most every 10 minutes.
-- An account that fails 2 checks gets no new connections until it answers again. A modem that goes down closes its accounts within ~5 s.
+- The account with the best ping becomes the main one (changes at most every 10 minutes).
+- An account that fails 2 checks is skipped until it works again.
 - All Xray accounts share **one Xray process** (saves ~40 MB RAM per extra account).
 
-**Balance: same account per site** (Settings › General): keeps each site on one account for 10 minutes. For banks and games; off by default.
+**Balance: same account per site** (Settings › General): keeps each site on one account for 10 minutes, for banks and games. Off by default.
 
 ### Good to know
 
-- One download over one connection gets one account's speed. Speed tests, YouTube, download managers and several devices get the sum.
-- One account on two modems shows two IPs to the server; an account limited to one IP may get locked.
-- Several accounts on one modem help only when the server or the account is the limit, not the modem.
+- One connection gets one account's speed; speed adds up with many connections.
+- One account on two modems = two IPs; an account limited to one IP may get locked.
 - SlowDNS gets a small share; better kept as a spare.
 
 ## 10. Change IP
@@ -228,21 +219,14 @@ Each modem needs its own interface (**Network › Interfaces**) with **Use defau
 | Android phone (ADB) | Airplane mode on the tethered phone |
 
 - **+ Add modem**: each modem has its own method, interface, schedule and IP ranges.
-- **Interface**: the router interface this modem is on (see **Network › Interfaces**). It must be right, because the modem IP is read from it.
-- **Wait in between**: how long the modem stays off, at least 1 second. Then the new IP is awaited for up to 60 seconds.
-- **Max tries**: how many times to try until the IP is in a range (1–20).
+- **Interface**: this modem's interface (**Network › Interfaces**). Must be right.
+- **Wait in between**: how long the modem stays off, at least 1 second.
+- **Max tries**: try limit (1–20).
 - **After failed connects**: change IP automatically after several failed connects.
 - **Every (hours)**: scheduled change, `0` = off.
-- **Keep trying until the IP is in**: repeat until the IP is in a range. Empty = any IP is fine.
+- **Keep trying until the IP is in**: the IP ranges wanted. Empty = any IP.
 
-### How it works
-
-1. The current IP is noted.
-2. The modem is turned off, waits for **Wait in between**, then turns on.
-3. The new IP is awaited for up to 60 seconds.
-4. With no ranges, done. With ranges and an IP that does not match, go back to step 2 until **Max tries** runs out.
-
-Every step shows in the **Log** tab, for example:
+Example in the **Log** tab:
 
 ```
 New IP 10.13.200.65 OK (was 10.21.4.7)
@@ -251,25 +235,23 @@ New IP 10.88.1.2 (was 10.13.200.65), not in 10.1-10.19 · try 2/10
 
 ### Example 1: just a new IP
 
-You want a fresh IP, whatever it is (slow connection, account hit a limit).
-
-- **Keep trying until the IP is in**: **leave it empty**, no range rows (it says *No ranges: any new IP is fine*).
-- **Max tries**: `1` is enough.
+- **Keep trying until the IP is in**: empty.
+- **Max tries**: `1`.
 - **Wait in between**: `5`.
 
 ### Example 2: a bug host that only works on some IPs
 
-Say the bug host only works when the modem IP is in **10.1.x.x – 10.19.x.x** or **10.130.x.x – 10.159.x.x**. Press **+ Add range** twice and fill in:
+The bug host works on IPs **10.1–10.19** or **10.130–10.159**. **+ Add range** twice:
 
 | From | To | Means column |
 |---|---|---|
 | `10.1` | `10.19` | 10.1.0.0 – 10.19.255.255 |
 | `10.130` | `10.159` | 10.130.0.0 – 10.159.255.255 |
 
-- Two numbers are enough. The missing parts are filled in: **From** gets `.0.0`, **To** gets `.255.255`.
+- Write the first two numbers; the rest is filled in.
 - The IP matches when it is in **any** row.
-- **Max tries**: `10` or more, since the operator's random IP seldom matches the first time.
-- Check the **Means** column next to each row. Red means the entry is wrong.
+- **Max tries**: `10` or more.
+- Red **Means** column = wrong entry.
 
 ### Common mistakes
 
@@ -284,19 +266,19 @@ Say the bug host only works when the modem IP is in **10.1.x.x – 10.19.x.x** o
 
 ### Which IP is checked
 
-There are two IPs and both are checked. Matching either one is enough.
+Matching either one is enough.
 
 | IP | Example | From |
 |---|---|---|
 | Modem IP (local / CGNAT) | `10.13.200.65` | The modem interface on the router, or the web API for HiLink |
 | Public IP | `182.6.40.90` | IP check sites (ip-api.com and others) through the modem |
 
-Most operators use CGNAT, so the modem IP (10.x) differs from the public IP (182.x, 114.x and so on). That is normal. Bug hosts usually depend on the **10.x modem IP**, so write 10.x ranges as in example 2. See the modem IP in **Network › Interfaces**, or in brackets in the log after a Change IP: `182.6.40.90 (10.13.200.65)`.
+Bug hosts usually depend on the **10.x modem IP**, so use 10.x ranges. The modem IP is in brackets in the log: `182.6.40.90 (10.13.200.65)`.
 
-- **HiLink / Orbit** (e.g. the HiLink E3372): the router only gets `192.168.8.100`, which never changes. The operator IP is read from the modem web API, so fill in **Modem address**, username and password correctly.
-- SIM cards without a regular data quota often cannot reach IP check sites, so the public IP stays empty. Ranges still work as long as the modem IP is read.
+- **HiLink / Orbit** (e.g. the HiLink E3372): the IP is read from the modem web API, so fill in **Modem address**, username and password.
+- Without a regular quota the public IP may be empty; ranges still work with the modem IP.
 
-A range can also be a CIDR block or a prefix in **From** alone:
+CIDR or a prefix in **From** alone:
 
 | From | Means |
 |---|---|
@@ -305,7 +287,7 @@ A range can also be a CIDR block or a prefix in **From** alone:
 
 ## 11. Usage tab
 
-Traffic per day, month, account and device (device needs TUN). **Period starts on day** = your renewal day. **Warn at (GB)** shows a quota notice. With many devices only the top 8 show; **Show all** opens the full list.
+Traffic per day, month, account and device (device needs TUN). **Period starts on day** = your renewal day. **Warn at (GB)** shows a quota notice. **Show all** lists every device.
 
 ## 12. Settings
 
@@ -328,9 +310,9 @@ Traffic per day, month, account and device (device needs TUN). **Period starts o
 
 Each line: **time**, **days**, **action**, value, **until**.
 
-- **Use account** / **Set mode**: switch at the time, back to the previous one at **until**. Empty **until** = the change stays. A choice you make by hand meanwhile is kept.
-- **Tunnel on/off**: **Off** keeps the tunnel off in the window; **On only** keeps it on only in the window. Works while the tunnel is stopped and after a reboot.
-- Windows may cross midnight. Everything follows the router clock (**System › System**).
+- **Use account** / **Set mode**: switch at the time, back at **until** (empty = stays).
+- **Tunnel on/off**: **Off** = off in the window, **On only** = on only in the window.
+- Windows may cross midnight. Uses the router clock.
 
 | Example | Time | Days | Action | Value |
 |---|---|---|---|---|
@@ -348,7 +330,7 @@ Each line: **time**, **days**, **action**, value, **until**.
 | Outgoing interface | Way out for accounts on Auto |
 | DNS through the tunnel / DNS server | DNS over the tunnel, default `1.1.1.1` |
 | Manage dnsmasq | Point dnsmasq at the tunnel DNS, restored on Stop |
-| Router traffic through the tunnel | Speedtest, opkg, curl on the router itself use the tunnel too (default on, like OpenClash Router-Self Proxy). DNS, NTP, ping and Tomato Tunnel's own connections stay direct |
+| Router traffic through the tunnel | Speedtest, opkg, curl on the router use the tunnel too (default on) |
 | Indonesian IPs go direct | Local sites and games skip the tunnel |
 | Direct IPs / devices | Skip the tunnel, one per line |
 | Direct domains | Leave through the modem (banks, games), subdomains included |
@@ -358,11 +340,10 @@ Each line: **time**, **days**, **action**, value, **until**.
 
 **Tailscale** (when installed on the router, TUN mode):
 
-- Its traffic goes through the tunnel, so no regular quota is needed.
-- LAN devices reach 100.x addresses.
-- Your Tailscale devices open LuCI at the router's 100.x address from anywhere.
-- The router can be an exit node; that traffic goes through the tunnel too.
-- Start it with `tailscale up --accept-dns=false`. Do not use an exit node on the router itself.
+- Goes through the tunnel, no regular quota needed.
+- LAN reaches 100.x addresses, LuCI opens over Tailscale.
+- The router can be an exit node.
+- Start it with `tailscale up --accept-dns=false`.
 
 ### Telegram, Appearance, About & update
 
@@ -376,7 +357,7 @@ Each line: **time**, **days**, **action**, value, **until**.
 2. **Enable bot**, save.
 3. **Pair new admin**, send the code to the bot.
 
-The bot can show status, switch account or mode, Change IP, start / stop, show usage, manage accounts, update, backup, reboot. Alerts: drop and return, switch, failed login, expiry, IP change, new device, update, daily report. Each action group can be turned off. It works while the tunnel is stopped.
+Features: status, switch account/mode, Change IP, start/stop, usage, manage accounts, update, backup, reboot. Alerts: drop/return, switch, failed login, expiry, IP change, new device, update, daily report.
 
 ## 14. Log tab
 
@@ -384,11 +365,11 @@ Level (Info, Debug, Errors), auto-scroll, download, clear.
 
 ## 15. Update
 
-**Settings › About & update** installs new releases from GitHub (SHA256 checked, settings kept). Channel: Stable or Beta. The daily check only shows a notice. The Xray add-on updates with Tomato Tunnel.
+**Settings › About & update** installs new releases from GitHub, settings kept. Channel Stable or Beta. The Xray add-on updates too.
 
 ## 16. Payload tags
 
-For SSH and Xray payloads. Case-insensitive. Unknown tags are sent as written. With Xray, its own request is added after the payload by itself: leave the `Upgrade` header out unless you know the server answers it.
+For SSH and Xray payloads. Case-insensitive. With Xray, leave the `Upgrade` header out unless the server answers it.
 
 | Tag | Value |
 |---|---|
@@ -426,9 +407,8 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 | Manual, Xray Trojan WS TLS | ~70 MB | 113 % at 90 Mbps |
 | Balance, 2 Xray accounts | ~57 MB (1.7.1: ~105 MB) | 162 % at 122 Mbps |
 
-- Since 1.7.2 all Xray accounts in Balance share one Xray process. SSH and ZiVPN accounts add only a few MB.
-- Tailscale itself uses about 35–50 MB.
-- On slow boxes (S905X and similar), Balance at 80–100 Mbps can use 1.5–2 cores.
+- SSH and ZiVPN accounts add only a few MB. Tailscale ~35–50 MB.
+- On S905X and similar, Balance at 80–100 Mbps can use 1.5–2 cores.
 
 ## 18. Common problems
 
@@ -440,15 +420,13 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 
 **Old Dropbear keeps dropping**: SSH compatibility on Auto or Legacy.
 
-**"Another LuCI change is still waiting for Apply confirmation"**: another LuCI page has an Apply that was never confirmed. Since 1.7.4 Tomato Tunnel saves and starts anyway; confirm or revert that change (top right of LuCI) to make the note go away. If the login expired, log in again.
+**"Another LuCI change is still waiting for Apply confirmation"**: confirm or revert the change at the top right of LuCI.
 
 **YouTube "Something went wrong"**: keep Block QUIC on Auto.
 
 **OpenClash or PassWall conflict**: not both in TUN mode; set Tomato Tunnel to SOCKS5 only.
 
 **Page looks old after an update**: refresh with Ctrl+Shift+R, or clear the browser cache on a phone.
-
-**SlowDNS connects but there is no internet, or it is very slow**: try another resolver (Custom) and the HTTPS record type. A and AAAA carry little data per answer, so they are the slowest. If it got slower after 1.7.7 on your network, set `dns_sockets=1` and `dns_polls=0` for that account (see section 5).
 
 **Xray with payload: "server answered … not 101"**: turn on Enhanced, or check Bug host, Path and Host header.
 
@@ -467,15 +445,15 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 | 1.6.0 | Several modems, IP ranges, Go out through, Balance, new payload tags, banner header |
 | 1.7.0 | New look, Connections tab, real ping, Fallback goes back, Block QUIC, Direct domains, Schedule |
 | 1.7.1 | Tunnel on/off schedule, faster DNS, no more late notifications, Balance by weight, save fix on OpenWrt 24.10 |
-| 1.7.2 | One Xray process for Balance (about half the RAM), YouTube fix (Block QUIC Auto, YouTube on one account), steadier Balance main account, Schedule "until", Tailscale through the tunnel + LuCI over Tailscale, Usage "Show all", phone layout fixes, shorter texts, faster page load |
-| 1.7.3 | Xray over SlowDNS, payload for Xray (Enhanced, inside / before TLS), new SlowDNS record types HTTPS, SVCB, DNSKEY, A and AAAA (DNS64 networks too), resolver Auto (operator DNS), EDNS0 and KCP window settings, steadier A/AAAA, Stop no longer hangs on a stuck SlowDNS, phone button layout fix |
-| 1.7.4 | Start and Save work while another LuCI change waits for Apply confirmation (OpenWrt 24.10) |
-| 1.7.5 | Router traffic (speedtest, opkg, curl on the router) goes through the tunnel too, Settings › Network › Router traffic through the tunnel |
-| 1.7.6 | Change IP on HiLink modems (E3372, Orbit) reads the operator IP from the modem, waits for the public IP to come back; guide section 10 with range examples and common mistakes |
-| 1.7.7 | SlowDNS about twice as fast on carriers that slow down each UDP flow (queries over 4 UDP ports, one extra query per answer), the log shows "SlowDNS stream opened" once per connection instead of once per Xray connection, debug statistics no longer end up in the release build |
-| 1.7.8 | SlowDNS keeps its speed: in 1.7.7 the download dropped after a minute or two (a few unanswered queries kept shrinking the number of queries in flight), now it only shrinks when more than 5 % go unanswered; A/AAAA no longer stall (shorter queries, no in-flight limit), bigger UDP socket buffers |
-| 1.7.9 | Auto start at boot waits for the modem/WAN (no more router lag with no IP), SSH reconnects less (a session busy with data is not dropped for one slow keepalive, two misses needed), faster start (shorter retry delays), smoother YouTube/streaming over Xray (bigger per-connection buffer by router RAM), Change IP over ADB checks the phone's mobile data IP and waits for mobile data to come back |
-| 1.8.0 | Lighter and safer on small routers: the service no longer restarts without end, start/stop/Change IP/update cannot run twice at once, the LAN DNS comes back after any crash, uninstall stops every process and cleans up; less CPU (DNS name table, config reads, LuCI stops polling in a hidden tab, less memory on routers with 256 MB or less); faster reconnect (the server address is remembered, no more 20 to 40 s wait on a slow carrier DNS, no more NAT64 "network is unreachable"); Christmas banner |
+| 1.7.2 | One Xray process for Balance, YouTube fix, Schedule "until", Tailscale through the tunnel, Usage "Show all", phone layout fixes |
+| 1.7.3 | Xray over SlowDNS, Xray payload, SlowDNS records HTTPS/SVCB/DNSKEY/A/AAAA, resolver Auto, EDNS0 and KCP window, Stop no longer hangs |
+| 1.7.4 | Start and Save work with a pending LuCI Apply |
+| 1.7.5 | Router traffic through the tunnel |
+| 1.7.6 | Change IP for HiLink/Orbit |
+| 1.7.7 | Faster SlowDNS (UDP sockets, Extra polls) |
+| 1.7.8 | Steady SlowDNS speed, A/AAAA no longer stall |
+| 1.7.9 | Start on boot waits for WAN, fewer SSH reconnects, smoother Xray, more accurate ADB Change IP |
+| 1.8.0 | Lighter and safer on small routers, clean uninstall, faster reconnect, Christmas banner |
 
 ---
 

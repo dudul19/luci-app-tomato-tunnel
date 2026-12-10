@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.8.0**, singkat saja. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Semua fitur sampai **versi 1.8.0**. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -34,7 +34,7 @@ Aplikasi tunnel untuk OpenWrt dan ImmortalWrt, diatur lewat LuCI (**Services ›
 
 - **SSH**: seperti HTTP Custom, dengan Payload, TLS/SNI, WebSocket, Enhanced, dan SlowDNS.
 - **ZiVPN**: host, port, dan password.
-- **Xray**: VLESS, VMess, Trojan, cukup tempel link.
+- **Xray**: VLESS, VMess, Trojan.
 
 ## 2. Kebutuhan
 
@@ -67,23 +67,21 @@ Akun Xray butuh **add-on Xray**: **Settings › About & update › Install Xray*
 
 ### Uninstall
 
-Menghapus paket otomatis menghentikan tunnel dan bot Telegram, menghapus routing dan aturan firewall-nya, mematikan start saat boot, lalu reload firewall. Tidak perlu reboot.
+Tunnel, bot, routing, dan firewall dibersihkan otomatis. Tidak perlu reboot.
 
 ```sh
 apk del luci-app-tomato-tunnel tomato-tunnel-xray       # OpenWrt 25.x
 opkg remove luci-app-tomato-tunnel tomato-tunnel-xray   # OpenWrt 23.05 / 24.10
 ```
 
-Hapus `tomato-tunnel-xray` dari perintah kalau add-on Xray tidak pernah dipasang.
-
-Akun dan pengaturan tetap disimpan untuk dipasang lagi nanti. Kalau mau dihapus juga:
+Akun dan pengaturan tetap disimpan. Untuk menghapusnya:
 
 ```sh
 rm -f /etc/config/tomato-tunnel
 rm -rf /etc/tomato-tunnel
 ```
 
-Refresh LuCI, menunya sudah hilang. Kalau OpenClash atau PassWall jadi aneh setelahnya, restart sekali.
+Kalau OpenClash atau PassWall jadi aneh, restart sekali.
 
 ## 4. Mulai cepat
 
@@ -119,17 +117,11 @@ Kolom:
 - **UDPGW port**: UDP untuk game dan telepon (default `7300`, `0` = mati).
 - **Allow insecure**: lewati cek sertifikat (default nyala, biasa untuk bug host).
 - **SlowDNS**: NS, public key, jenis record, resolver, ukuran EDNS0, dan KCP window.
-  - **Record type**: Automatic mencoba tiap jenis. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX, dan SRV. Sebagian DNS operator hanya meloloskan jenis tertentu; HTTPS membawa data paling banyak per jawaban, A dan AAAA paling sedikit.
-  - **Resolver**: **Auto** = DNS yang diberikan operator ke modem atau HP yang dipakai akun ini (untuk operator yang memblokir DNS publik, seperti XL OPOK), Cloudflare DoH, atau isi sendiri (`1.2.3.4`, `1.2.3.4:53`, `https://…`, `dot:host:853`).
-  - **EDNS0 size** (512–4096, bawaan 1400) dan **KCP window** (bawaan 512): biarkan, kecuali penjual server bilang lain.
-  - **Kecepatan** (sejak 1.7.7, tidak perlu diatur): query dikirim lewat 4 port UDP, dan tiap jawaban yang berisi data meminta satu query tambahan, jadi lebih banyak query berjalan sekaligus. Sebagian operator (terlihat di XL) memperlambat setiap aliran UDP; dengan 4 port, download di tes sekitar 2× lebih cepat (7 → 13 Mbps dengan HTTPS). Untuk kembali ke cara lama di satu akun (`pN` = akunnya, lihat `uci show tomato-tunnel`):
-    ```sh
-    uci set tomato-tunnel.pN.dns_polls=0      # query tambahan per jawaban, 0–4 (bawaan 1)
-    uci set tomato-tunnel.pN.dns_sockets=1    # jumlah port UDP, 1–16 (bawaan 4)
-    uci commit tomato-tunnel
-    ```
-    Angka di atas bawaan tidak lebih cepat di tes, malah koneksi jadi kurang stabil.
-  - **A dan AAAA** (1.7.8): tiap query membawa paling banyak 80 byte data upload, karena di DNS operator (terlihat di XL) jawaban untuk query yang panjang banyak yang hilang dan sesi macet. A/AAAA juga mendapat query tambahan per jawaban tanpa batas jumlah query yang berjalan. Di XL kira-kira 1–2 Mbps; HTTPS jauh lebih cepat kalau bisa dipakai.
+  - **Record type**: Automatic mencoba tiap jenis. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX, SRV. HTTPS paling cepat, A dan AAAA paling lambat.
+  - **Resolver**: **Auto** (DNS operator dari modem), Cloudflare DoH, atau isi sendiri (`1.2.3.4`, `1.2.3.4:53`, `https://…`, `dot:host:853`).
+  - **EDNS0 size** (512–4096, bawaan 1400) dan **KCP window** (bawaan 512): biarkan bawaan.
+  - **UDP sockets** (1, 2, atau 4, bawaan 1): jumlah port UDP untuk query. Bisa lebih cepat di sebagian jaringan, tersendat di jaringan lain.
+  - **Extra polls** (0–4, bawaan 1): query tambahan per jawaban. Lebih banyak = download lebih cepat, tapi resolver sibuk bisa membuangnya.
 
 Server Dropbear lama: **Settings › Network › SSH compatibility** (Auto sudah menanganinya).
 
@@ -141,16 +133,16 @@ Host, port UDP, password. TCP dan UDP.
 
 VLESS, VMess, atau Trojan lewat TCP, WebSocket, HTTPUpgrade, gRPC, atau XHTTP, dengan TLS atau REALITY. TCP dan UDP. Tempel link di **Import from link**. Butuh add-on Xray.
 
-- **Over SlowDNS**: Xray lewat terowongan DNS (server Tomato 3.8+), dengan WebSocket, HTTPUpgrade, atau XHTTP. Kolom SlowDNS sama seperti SSH. Lambat, seperti SSH SlowDNS.
-- **Payload**: request HTTP buatanmu dikirim dulu, lalu request WebSocket / HTTPUpgrade milik Xray sendiri. Untuk TCP, WebSocket, atau HTTPUpgrade dengan Security None atau TLS (bukan REALITY, gRPC, XHTTP, atau SlowDNS).
-  - **Enhanced**: payload dikirim terpisah di `[split]`, semua balasan untuk payload dibuang sampai Xray dapat jawabannya (`101`). Tanpa Enhanced, balasan pertama harus sudah milik Xray.
-  - **Send payload** (khusus TLS): **Inside TLS** (setelah handshake, biasanya) atau **Before TLS** (teks biasa, lalu TLS milik Xray).
+- **Over SlowDNS**: Xray lewat DNS (server Tomato 3.8+), dengan WebSocket, HTTPUpgrade, atau XHTTP. Kolom sama seperti SSH SlowDNS.
+- **Payload**: payload dikirim dulu, lalu request milik Xray. Untuk TCP, WebSocket, atau HTTPUpgrade dengan Security None atau TLS (bukan REALITY, gRPC, XHTTP, atau SlowDNS).
+  - **Enhanced**: kirim per bagian di `[split]`, balasan dibuang sampai `101`.
+  - **Send payload** (khusus TLS): **Inside TLS** (biasanya) atau **Before TLS**.
   - **Bug host**, **Payload text** (tag sama seperti SSH, kosong = GET sederhana), **[split] delay**, **Remote proxy**, **User-Agent**.
-  - Isi server asli di **Address** dan bug host di **Bug host** / **SNI**. Server tidak perlu pengaturan khusus.
+  - Server asli di **Address**, bug host di **Bug host** / **SNI**.
 
 ### Kolom di semua akun
 
-- **Go out through**: modem yang dipakai akun ini. **Auto** kalau satu modem; kalau lebih, pilih interface-nya (mis. `wan (wwan0)`, `hp (usb0)`).
+- **Go out through**: modem yang dipakai akun ini. **Auto** kalau satu modem, atau pilih interface-nya (mis. `wan (wwan0)`, `hp (usb0)`).
 - **Balance weight**: porsi di Balance, 1–5.
 - **Expires on**: pengingat sebelum habis; akun kedaluwarsa dilewati.
 - **Show on Dashboard**: mati = akun cadangan, tidak dipakai Fallback, Auto, atau Balance.
@@ -164,14 +156,14 @@ VLESS, VMess, atau Trojan lewat TCP, WebSocket, HTTPUpgrade, gRPC, atau XHTTP, d
 - **Status**: kondisi, akun, lama tersambung, **Start / Restart / Stop / Change IP**.
 - **Angka**: speed live, download, upload, ping, hari ini, IP publik.
 - **Traffic**: 60 detik terakhir.
-- **Accounts**: tombol mode, ikon petir = tes semua akun dengan login sungguhan. Klik kartu untuk pindah; tunnel lama tetap jalan sampai yang baru tersambung. Warna kartu: SSH hijau toska, SlowDNS ungu, ZiVPN oranye, VLESS biru, VMess nila, Trojan merah muda.
+- **Accounts**: tombol mode, ikon petir = tes semua akun dengan login sungguhan. Klik kartu untuk pindah tanpa putus. Warna kartu: SSH hijau toska, SlowDNS ungu, ZiVPN oranye, VLESS biru, VMess nila, Trojan merah muda.
 - **Modems**: IP dan Change IP per modem (kalau lebih dari satu).
 - **Balance**: speed, porsi, ping, dan koneksi per akun (mode Balance).
 - **Recent log**.
 
 ### Tab Connections
 
-Koneksi yang sedang jalan: perangkat, situs, akun, speed, total, waktu. Saring dengan teks, atau klik kotak akun. Hanya dibuat selama tab dibuka.
+Koneksi aktif: perangkat, situs, akun, speed, total, waktu. Bisa disaring.
 
 ## 8. Mode: Manual, Fallback, Auto, Balance
 
@@ -184,7 +176,7 @@ Koneksi yang sedang jalan: perangkat, situs, akun, speed, total, waktu. Saring d
 
 ## 9. Balance
 
-Beberapa akun jalan bersamaan, bisa masing-masing di modem sendiri, dan koneksi LAN dibagi ke semuanya. Speed bertambah per koneksi.
+Beberapa akun jalan bersamaan (bisa beda modem), koneksi LAN dibagi ke semuanya.
 
 ### Beberapa modem
 
@@ -202,17 +194,16 @@ Setiap modem butuh interface sendiri (**Network › Interfaces**) dengan **Use d
 - Koneksi baru bergantian sesuai weight (weight 3 dan 1: A, A, B, A…).
 - UDP dibagi per aliran. Akun yang membawa UDP: Xray, ZiVPN, SSH dengan UDPGW.
 - YouTube tetap di satu akun, jadi video tidak error.
-- Akun dengan ping terbaik jadi akun utama, tapi harus menang 3 kali berturut-turut, dan paling sering tiap 10 menit.
-- Akun yang gagal 2 kali cek tidak diberi koneksi baru sampai menjawab lagi. Modem yang mati menutup akunnya dalam ~5 detik.
+- Akun dengan ping terbaik jadi akun utama (paling cepat ganti tiap 10 menit).
+- Akun yang gagal 2 kali cek dilewati sampai jalan lagi.
 - Semua akun Xray memakai **satu proses Xray** (hemat ~40 MB RAM per akun tambahan).
 
-**Balance: same account per site** (Settings › General): satu situs tetap di satu akun selama 10 menit. Untuk bank dan game; default mati.
+**Balance: same account per site** (Settings › General): satu situs tetap di satu akun 10 menit, untuk bank dan game. Default mati.
 
 ### Perlu diketahui
 
-- Satu download lewat satu koneksi hanya dapat speed satu akun. Speed test, YouTube, download manager, dan banyak perangkat dapat jumlahnya.
-- Satu akun di dua modem terlihat dari dua IP oleh server; akun yang dibatasi satu IP bisa terkunci.
-- Beberapa akun di satu modem hanya membantu kalau yang membatasi server atau akunnya, bukan modem.
+- Satu koneksi hanya dapat speed satu akun; speed bertambah kalau koneksinya banyak.
+- Satu akun di dua modem = dua IP; akun limit 1 IP bisa terkunci.
 - SlowDNS dapat porsi kecil; lebih cocok jadi cadangan.
 
 ## 10. Change IP
@@ -228,21 +219,14 @@ Setiap modem butuh interface sendiri (**Network › Interfaces**) dengan **Use d
 | HP Android (ADB) | Mode pesawat di HP yang di-tethering |
 
 - **+ Add modem**: tiap modem punya metode, interface, jadwal, dan rentang IP sendiri.
-- **Interface**: interface router tempat modem ini tersambung (lihat **Network › Interfaces**). Wajib benar, karena IP modem dibaca dari sini.
-- **Wait in between**: lama mati sebelum dinyalakan lagi, minimal 1 detik. Setelah itu IP baru ditunggu sampai 60 detik.
-- **Max tries**: berapa kali mencoba sampai IP masuk rentang (1–20).
+- **Interface**: interface modem ini (**Network › Interfaces**). Wajib benar.
+- **Wait in between**: lama modem dimatikan, minimal 1 detik.
+- **Max tries**: batas percobaan (1–20).
 - **After failed connects**: ganti IP otomatis setelah beberapa kali gagal tersambung.
 - **Every (hours)**: ganti terjadwal, `0` = mati.
-- **Keep trying until the IP is in**: ulangi sampai IP masuk rentang. Kosong = IP apa saja diterima.
+- **Keep trying until the IP is in**: rentang IP yang dicari. Kosong = IP apa saja.
 
-### Cara kerja
-
-1. IP sekarang dicatat.
-2. Modem dimatikan, ditunggu sesuai **Wait in between**, lalu dinyalakan.
-3. IP baru ditunggu sampai 60 detik.
-4. Kalau rentang kosong, selesai. Kalau rentang diisi dan IP tidak cocok, ulangi dari langkah 2 sampai **Max tries** habis.
-
-Semua langkah tercatat di tab **Log**, misalnya:
+Contoh di tab **Log**:
 
 ```
 New IP 10.13.200.65 OK (was 10.21.4.7)
@@ -251,25 +235,23 @@ New IP 10.88.1.2 (was 10.13.200.65), not in 10.1-10.19 · try 2/10
 
 ### Contoh 1: hanya ganti IP
 
-Mau IP baru saja, berapa pun hasilnya (misalnya karena koneksi lemot atau akun kena limit).
-
-- **Keep trying until the IP is in**: **kosongkan**, tidak usah ada baris rentang (tulisannya *No ranges: any new IP is fine*).
-- **Max tries**: `1` sudah cukup.
+- **Keep trying until the IP is in**: kosong.
+- **Max tries**: `1`.
 - **Wait in between**: `5`.
 
 ### Contoh 2: bug hanya konek di IP tertentu
 
-Misalnya bug hanya jalan kalau IP modem ada di **10.1.x.x – 10.19.x.x** atau **10.130.x.x – 10.159.x.x**. Tekan **+ Add range** dua kali, lalu isi:
+Bug jalan di IP **10.1–10.19** atau **10.130–10.159**. **+ Add range** dua kali:
 
 | From | To | Kolom Means |
 |---|---|---|
 | `10.1` | `10.19` | 10.1.0.0 – 10.19.255.255 |
 | `10.130` | `10.159` | 10.130.0.0 – 10.159.255.255 |
 
-- Cukup tulis dua angka depan. Bagian yang kosong diisi otomatis: **From** jadi `.0.0`, **To** jadi `.255.255`.
+- Tulis dua angka depan; sisanya diisi otomatis.
 - IP cocok kalau masuk **salah satu** baris.
-- **Max tries**: `10` atau lebih, karena IP acak dari operator jarang langsung cocok.
-- Cek kolom **Means** di samping tiap baris. Kalau merah, isiannya salah.
+- **Max tries**: `10` atau lebih.
+- Kolom **Means** merah = isian salah.
 
 ### Salah setting yang sering terjadi
 
@@ -284,19 +266,19 @@ Misalnya bug hanya jalan kalau IP modem ada di **10.1.x.x – 10.19.x.x** atau *
 
 ### IP mana yang dicek
 
-Ada dua IP, dan keduanya dicek. Cocok salah satu sudah cukup.
+Cocok salah satu sudah cukup.
 
 | IP | Contoh | Dari mana |
 |---|---|---|
 | IP modem (lokal / CGNAT) | `10.13.200.65` | Interface modem di router, atau web API untuk HiLink |
 | IP publik | `182.6.40.90` | Situs cek IP (ip-api.com dan lain-lain) lewat modem |
 
-Kebanyakan operator memakai CGNAT, jadi IP modem (10.x) berbeda dengan IP publik (182.x, 114.x, dan lain-lain). Itu normal. Bug biasanya bergantung pada **IP modem 10.x**, jadi tulis rentang 10.x seperti contoh 2. IP modem bisa dilihat di **Network › Interfaces**, atau di log setelah Change IP, dalam kurung: `182.6.40.90 (10.13.200.65)`.
+Bug biasanya bergantung pada **IP modem 10.x**, jadi pakai rentang 10.x. IP modem ada di log dalam kurung: `182.6.40.90 (10.13.200.65)`.
 
-- **HiLink / Orbit** (misalnya E3372 versi HiLink): router hanya mendapat `192.168.8.100`, yang tidak pernah berubah. IP dari operator dibaca langsung dari web API modem, jadi isi **Modem address**, username, dan password dengan benar.
-- Kartu tanpa kuota reguler sering tidak bisa membuka situs cek IP, sehingga IP publik kosong. Rentang tetap jalan selama IP modem terbaca.
+- **HiLink / Orbit** (misalnya E3372 versi HiLink): IP dibaca dari web API modem, jadi isi **Modem address**, username, dan password.
+- Tanpa kuota reguler IP publik bisa kosong; rentang tetap jalan pakai IP modem.
 
-Rentang juga bisa ditulis sebagai CIDR atau awalan di kolom **From** saja:
+CIDR atau awalan di **From** saja:
 
 | Isi From | Artinya |
 |---|---|
@@ -305,7 +287,7 @@ Rentang juga bisa ditulis sebagai CIDR atau awalan di kolom **From** saja:
 
 ## 11. Tab Usage
 
-Traffic per hari, bulan, akun, dan perangkat (perangkat butuh TUN). **Period starts on day** = tanggal paket diperpanjang. **Warn at (GB)** memberi peringatan kuota. Kalau perangkatnya banyak, hanya 8 teratas yang tampil; **Show all** membuka semuanya.
+Traffic per hari, bulan, akun, dan perangkat (perangkat butuh TUN). **Period starts on day** = tanggal paket diperpanjang. **Warn at (GB)** memberi peringatan kuota. **Show all** menampilkan semua perangkat.
 
 ## 12. Settings
 
@@ -328,9 +310,9 @@ Traffic per hari, bulan, akun, dan perangkat (perangkat butuh TUN). **Period sta
 
 Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 
-- **Use account** / **Set mode**: pindah di jam itu, kembali ke sebelumnya saat **until**. **Until** kosong = perubahannya tetap. Pilihan yang kamu ubah sendiri di tengah rentang tetap dipakai.
-- **Tunnel on/off**: **Off** mematikan tunnel di rentang itu; **On only** menyalakan tunnel hanya di rentang itu. Jalan walau tunnel mati dan setelah reboot.
-- Rentang boleh melewati tengah malam. Semuanya mengikuti jam router (**System › System**).
+- **Use account** / **Set mode**: pindah di jam itu, kembali saat **until** (kosong = tetap).
+- **Tunnel on/off**: **Off** = mati di rentang itu, **On only** = nyala hanya di rentang itu.
+- Boleh lewat tengah malam. Pakai jam router.
 
 | Contoh | Time | Days | Action | Nilai |
 |---|---|---|---|---|
@@ -348,7 +330,7 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 | Outgoing interface | Jalan keluar untuk akun yang Auto |
 | DNS through the tunnel / DNS server | DNS lewat tunnel, default `1.1.1.1` |
 | Manage dnsmasq | Arahkan dnsmasq ke DNS tunnel, dikembalikan saat Stop |
-| Router traffic through the tunnel | Speedtest, opkg, curl yang dijalankan di router ikut lewat tunnel (default aktif, seperti Router-Self Proxy di OpenClash). DNS, NTP, ping, dan koneksi Tomato Tunnel sendiri tetap langsung |
+| Router traffic through the tunnel | Speedtest, opkg, curl di router ikut lewat tunnel (default nyala) |
 | Indonesian IPs go direct | Situs dan game lokal tidak lewat tunnel |
 | Direct IPs / devices | Tidak lewat tunnel, satu per baris |
 | Direct domains | Keluar langsung lewat modem (bank, game), subdomain ikut |
@@ -358,11 +340,10 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 
 **Tailscale** (kalau terpasang di router, mode TUN):
 
-- Traffic-nya lewat tunnel, jadi tidak perlu kuota reguler.
-- Perangkat LAN bisa membuka alamat 100.x.
-- Perangkat Tailscale-mu bisa membuka LuCI lewat alamat 100.x router dari mana saja.
-- Router bisa jadi exit node; traffic-nya juga lewat tunnel.
-- Jalankan dengan `tailscale up --accept-dns=false`. Jangan pakai exit node di router itu sendiri.
+- Lewat tunnel, tidak perlu kuota reguler.
+- LAN bisa membuka alamat 100.x, LuCI bisa dibuka lewat Tailscale.
+- Router bisa jadi exit node.
+- Jalankan `tailscale up --accept-dns=false`.
 
 ### Telegram, Appearance, About & update
 
@@ -376,7 +357,7 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 2. **Enable bot**, simpan.
 3. **Pair new admin**, kirim kodenya ke bot.
 
-Bot bisa menampilkan status, pindah akun atau mode, Change IP, start / stop, usage, kelola akun, update, backup, reboot. Notifikasi: putus dan tersambung lagi, pindah akun, login gagal, akun hampir habis, IP berubah, perangkat baru, update, laporan harian. Setiap kelompok aksi bisa dimatikan. Tetap jalan walau tunnel mati.
+Fitur: status, pindah akun/mode, Change IP, start/stop, usage, kelola akun, update, backup, reboot. Notifikasi: putus/tersambung, pindah akun, login gagal, akun hampir habis, IP berubah, perangkat baru, update, laporan harian.
 
 ## 14. Tab Log
 
@@ -384,11 +365,11 @@ Level (Info, Debug, Errors), auto-scroll, unduh, hapus.
 
 ## 15. Update
 
-**Settings › About & update** memasang rilis baru dari GitHub (dicek SHA256, pengaturan tetap). Channel: Stable atau Beta. Cek harian hanya memberi pemberitahuan. Add-on Xray ikut diperbarui.
+**Settings › About & update** memasang rilis baru dari GitHub, pengaturan tetap. Channel Stable atau Beta. Add-on Xray ikut diperbarui.
 
 ## 16. Tag payload
 
-Untuk payload SSH dan Xray. Huruf besar/kecil sama saja. Tag yang tidak dikenal dikirim apa adanya. Di Xray, request milik Xray otomatis ditambahkan setelah payload: jangan pakai header `Upgrade` kecuali yakin server menjawabnya.
+Untuk payload SSH dan Xray. Huruf besar/kecil sama. Di Xray, jangan pakai header `Upgrade` kecuali server menjawabnya.
 
 | Tag | Nilai |
 |---|---|
@@ -426,9 +407,8 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 | Manual, Xray Trojan WS TLS | ~70 MB | 113 % di 90 Mbps |
 | Balance, 2 akun Xray | ~57 MB (1.7.1: ~105 MB) | 162 % di 122 Mbps |
 
-- Sejak 1.7.2 semua akun Xray di Balance memakai satu proses Xray. Akun SSH dan ZiVPN hanya menambah beberapa MB.
-- Tailscale sendiri memakai sekitar 35–50 MB.
-- Di perangkat lambat (S905X dan sejenisnya), Balance di 80–100 Mbps bisa memakai 1,5–2 core.
+- Akun SSH dan ZiVPN hanya menambah beberapa MB. Tailscale ~35–50 MB.
+- Di S905X dan sejenisnya, Balance 80–100 Mbps bisa memakai 1,5–2 core.
 
 ## 18. Masalah umum
 
@@ -440,15 +420,13 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 
 **Dropbear lama sering putus**: SSH compatibility ke Auto atau Legacy.
 
-**"Another LuCI change is still waiting for Apply confirmation"**: ada Apply di halaman LuCI lain yang belum dikonfirmasi. Sejak 1.7.4 Tomato Tunnel tetap menyimpan dan start; konfirmasi atau batalkan perubahan itu (pojok kanan atas LuCI) supaya pesannya hilang. Kalau login habis, login ulang.
+**"Another LuCI change is still waiting for Apply confirmation"**: konfirmasi atau batalkan perubahan di pojok kanan atas LuCI.
 
 **YouTube "Terjadi masalah"**: biarkan Block QUIC di Auto.
 
 **Bentrok dengan OpenClash atau PassWall**: jangan sama-sama mode TUN; set Tomato Tunnel ke SOCKS5 only.
 
 **Tampilan masih lama setelah update**: refresh dengan Ctrl+Shift+R, atau hapus cache browser di HP.
-
-**SlowDNS tersambung tapi tidak ada internet, atau sangat lambat**: coba resolver lain (Custom) dan jenis record HTTPS. A dan AAAA membawa sedikit data per jawaban, jadi paling lambat. Kalau setelah 1.7.7 malah lebih lambat di jaringanmu, set `dns_sockets=1` dan `dns_polls=0` untuk akun itu (lihat bagian 5).
 
 **Xray dengan payload: "server answered … not 101"**: nyalakan Enhanced, atau cek Bug host, Path, dan Host header.
 
@@ -467,15 +445,15 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 | 1.6.0 | Multi modem, rentang IP, Go out through, Balance, tag payload baru, banner di semua tab |
 | 1.7.0 | Tampilan baru, tab Connections, ping sungguhan, Fallback kembali, Block QUIC, Direct domains, Schedule |
 | 1.7.1 | Jadwal tunnel on/off, DNS lebih cepat, notifikasi tidak telat lagi, Balance sesuai weight, perbaikan simpan di OpenWrt 24.10 |
-| 1.7.2 | Satu proses Xray untuk Balance (RAM sekitar separuh), perbaikan YouTube (Block QUIC Auto, YouTube di satu akun), akun utama Balance lebih stabil, Schedule "until", Tailscale lewat tunnel + LuCI lewat Tailscale, Usage "Show all", perbaikan tampilan HP, teks lebih singkat, halaman lebih cepat terbuka |
-| 1.7.3 | Xray lewat SlowDNS, payload untuk Xray (Enhanced, di dalam / sebelum TLS), jenis record SlowDNS baru HTTPS, SVCB, DNSKEY, A, dan AAAA (juga jaringan DNS64), resolver Auto (DNS operator), pengaturan EDNS0 dan KCP window, A/AAAA lebih stabil, Stop tidak macet lagi saat SlowDNS tersendat, perbaikan tata letak tombol di HP |
-| 1.7.4 | Start dan Save tetap jalan saat ada perubahan LuCI lain yang menunggu konfirmasi Apply (OpenWrt 24.10) |
-| 1.7.5 | Trafik router sendiri (speedtest, opkg, curl di router) ikut lewat tunnel, Settings › Network › Router traffic through the tunnel |
-| 1.7.6 | Change IP di modem HiLink (E3372, Orbit) membaca IP operator dari modem, menunggu IP publik kembali; panduan bagian 10 dengan contoh rentang dan salah setting |
-| 1.7.7 | SlowDNS sekitar 2× lebih cepat di operator yang memperlambat tiap aliran UDP (query lewat 4 port UDP, satu query tambahan per jawaban), log menampilkan "SlowDNS stream opened" sekali per koneksi, bukan sekali per koneksi Xray, statistik debug tidak lagi ikut di build rilis |
-| 1.7.8 | Speed SlowDNS tidak turun lagi: di 1.7.7 download melambat setelah satu-dua menit (beberapa query tak terjawab terus mengecilkan jumlah query yang berjalan), sekarang hanya dikecilkan kalau lebih dari 5 % tidak terjawab; A/AAAA tidak macet lagi (query lebih pendek, tanpa batas query berjalan), buffer socket UDP lebih besar |
-| 1.7.9 | Auto start saat boot menunggu modem/WAN siap (router tidak lag lagi sampai tidak dapat IP), SSH lebih jarang reconnect (sesi yang sedang ramai data tidak diputus hanya karena satu keepalive lambat, perlu dua kali gagal), start lebih cepat (jeda retry lebih pendek), YouTube/streaming lewat Xray lebih lancar (buffer per koneksi lebih besar sesuai RAM router), Change IP lewat ADB mengecek IP data seluler HP dan menunggu data seluler kembali |
-| 1.8.0 | Lebih ringan dan aman di router kecil: service tidak restart tanpa henti, start/stop/Change IP/update tidak bisa jalan dobel, DNS LAN pulih setelah crash apa pun, uninstall menghentikan semua proses dan membersihkan semuanya; CPU lebih hemat (tabel nama DNS, baca config, LuCI berhenti polling saat tab tersembunyi, memori lebih kecil di router 256 MB ke bawah); reconnect lebih cepat (alamat server diingat, tidak menunggu 20–40 s karena DNS operator lambat, tidak ada lagi NAT64 "network is unreachable"); banner Natal |
+| 1.7.2 | Satu proses Xray untuk Balance, perbaikan YouTube, Schedule "until", Tailscale lewat tunnel, Usage "Show all", perbaikan tampilan HP |
+| 1.7.3 | Xray lewat SlowDNS, payload Xray, record SlowDNS HTTPS/SVCB/DNSKEY/A/AAAA, resolver Auto, EDNS0 dan KCP window, Stop tidak macet |
+| 1.7.4 | Start dan Save tetap jalan saat ada Apply LuCI yang tertunda |
+| 1.7.5 | Router traffic through the tunnel |
+| 1.7.6 | Change IP untuk HiLink/Orbit |
+| 1.7.7 | SlowDNS lebih cepat (UDP sockets, Extra polls) |
+| 1.7.8 | Speed SlowDNS stabil, A/AAAA tidak macet |
+| 1.7.9 | Start on boot menunggu WAN, SSH lebih jarang reconnect, Xray lebih lancar, Change IP ADB lebih akurat |
+| 1.8.0 | Lebih ringan dan aman di router kecil, uninstall bersih, reconnect lebih cepat, banner Natal |
 
 ---
 
