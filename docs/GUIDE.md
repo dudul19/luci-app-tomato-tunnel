@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.8.1**.
+Every feature up to **version 1.8.2**.
 
 ## Contents
 
@@ -378,14 +378,17 @@ Checked from the top; the first match wins. Change the order with the arrow butt
 
 - **Action**: Tunnel, Direct or Block.
 - **Add rule** takes several values at once, one per line.
-- **Import Clash rules…**: paste the `rules:` part of a Clash config. Each group maps to Tunnel, Direct or Block; `MATCH` becomes When nothing matches. Unsupported rules are skipped and listed. Add a RULE-SET under Rule-sets first.
+- **Import Clash rules…**: paste the `rules:` part of a Clash config, or press **Choose file…** to read it from a config file (only `rules:` is taken, account passwords are not). Each group maps to Tunnel, Direct or Block; `MATCH` becomes When nothing matches. Unsupported rules are skipped and listed. Add a RULE-SET under Rule-sets first.
 
 ### Rule-sets
 
 Domain or IP lists from a link (`https://…`) or a file on the router.
 
 - Formats: domain list, hosts, adblock (`||site^`), Clash list or Clash YAML (`payload:`).
+- **Upload file…** copies a list from your phone or computer to `/etc/tomato-tunnel/lists/` and fills in the path. Text files up to 32 MB.
+- **Check file** / **Test link** shows the format and the number of entries before saving.
 - Kept on the router, so rules keep working when a link is down.
+- Links are downloaded through the tunnel while it is connected, otherwise direct.
 - **Update every**: 12 hours to 7 days, or only on **Update all**. A file on the router is read again when it changes.
 - To change the entries: edit the list at its link or file, then **Update all**. The copy in `/etc/tomato-tunnel/rulesets/` is replaced on every update, do not edit it.
 - Put your own files in `/etc/tomato-tunnel/lists/`; they are kept on sysupgrade.
@@ -528,6 +531,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 | 1.7.9 | Start on boot waits for WAN, fewer SSH reconnects, smoother Xray, more accurate ADB Change IP |
 | 1.8.0 | Lighter and safer on small routers, clean uninstall, faster reconnect, Christmas banner |
 | 1.8.1 | Rules (Tunnel, Direct, Block per site, rule-sets from a link or file, Clash import), Rule column in Connections, HiLink Change IP by network scan, SlowDNS UDP sockets default 1 |
+| 1.8.2 | Rule-sets download through the tunnel, Upload file for rule-sets, Clash import from a file |
 
 ---
 

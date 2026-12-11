@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.8.1**. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Semua fitur sampai **versi 1.8.2**. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -378,14 +378,17 @@ Dicek dari atas; rule pertama yang cocok yang dipakai. Urutan diubah dengan tomb
 
 - **Action**: Tunnel, Direct, atau Block.
 - **Add rule** menerima beberapa nilai sekaligus, satu per baris.
-- **Import Clash rules…**: tempel bagian `rules:` dari config Clash. Tiap grup dipetakan ke Tunnel, Direct, atau Block; `MATCH` menjadi When nothing matches. Rule yang tidak didukung dilewati dan ditampilkan. RULE-SET harus ditambahkan dulu di Rule-sets.
+- **Import Clash rules…**: tempel bagian `rules:` dari config Clash, atau tekan **Choose file…** untuk membacanya dari file config (hanya `rules:` yang diambil, password akun tidak ikut). Tiap grup dipetakan ke Tunnel, Direct, atau Block; `MATCH` menjadi When nothing matches. Rule yang tidak didukung dilewati dan ditampilkan. RULE-SET harus ditambahkan dulu di Rule-sets.
 
 ### Rule-sets
 
 Daftar domain atau IP dari link (`https://…`) atau file di router.
 
 - Format: daftar domain, hosts, adblock (`||situs^`), Clash list, atau Clash YAML (`payload:`).
+- **Upload file…** menyalin daftar dari HP atau komputer ke `/etc/tomato-tunnel/lists/` dan mengisi path-nya. File teks maksimal 32 MB.
+- **Check file** / **Test link** menampilkan format dan jumlah entri sebelum disimpan.
 - Disimpan di router, jadi rule tetap jalan saat link mati.
+- Link diunduh lewat tunnel selama tunnel tersambung, kalau belum tersambung lewat direct.
 - **Update every**: 12 jam sampai 7 hari, atau hanya saat **Update all**. File di router dibaca ulang kalau isinya berubah.
 - Mengubah isi: edit daftar di link atau file sumbernya, lalu **Update all**. Salinan di `/etc/tomato-tunnel/rulesets/` diganti setiap update, jangan diedit.
 - File sendiri taruh di `/etc/tomato-tunnel/lists/`, ikut tersimpan saat sysupgrade.
@@ -528,6 +531,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 | 1.7.9 | Start on boot menunggu WAN, SSH lebih jarang reconnect, Xray lebih lancar, Change IP ADB lebih akurat |
 | 1.8.0 | Lebih ringan dan aman di router kecil, uninstall bersih, reconnect lebih cepat, banner Natal |
 | 1.8.1 | Rules (Tunnel, Direct, Block per situs, rule-set dari link atau file, import Clash), kolom Rule di Connections, Change IP HiLink lewat pindai jaringan, SlowDNS UDP sockets bawaan 1 |
+| 1.8.2 | Unduhan rule-set lewat tunnel, Upload file untuk rule-set, import Clash dari file |
 
 ---
 
