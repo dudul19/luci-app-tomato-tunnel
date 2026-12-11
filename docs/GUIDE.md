@@ -400,14 +400,17 @@ Type a site or IP to see which rule catches it. Uses the saved rules.
 2. **Add rule**: Type RULE-SET, `Ads`, Action **Block**.
 3. Turn on **Use rules**, set **Blocked sites** to Answer DNS with 0.0.0.0, then **Save & Apply**.
 
-Lists from [oisd](https://oisd.nl) (GPL-3.0), updated daily:
+List choices. If some ads still get past oisd big, use the first list:
 
 | List | Link | Entries | RAM |
 |---|---|---|---|
+| oisd big + extra | `https://raw.githubusercontent.com/dudul19/config-openclash/main/rule_provider/adblock.yaml` | ~224k | ~19 MB |
 | oisd big (recommended) | `https://big.oisd.nl/domainswild2` | ~214k | ~18 MB |
 | oisd small (low-RAM routers) | `https://small.oisd.nl/domainswild2` | ~64k | ~6 MB |
 | oisd nsfw (adult sites) | `https://nsfw.oisd.nl/domainswild2` | ~445k | ~38 MB |
 | oisd nsfw small | `https://nsfw-small.oisd.nl/domainswild2` | ~16k | ~2 MB |
+
+The oisd lists come from [oisd.nl](https://oisd.nl) (GPL-3.0), updated daily.
 
 Ads served from the same domain as the content (for example YouTube ads) cannot be blocked through DNS.
 

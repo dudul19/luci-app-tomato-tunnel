@@ -400,14 +400,17 @@ Ketik situs atau IP untuk melihat rule yang menangkapnya. Memakai rule yang suda
 2. **Add rule**: Type RULE-SET, `Ads`, Action **Block**.
 3. **Use rules** nyala, **Blocked sites** = Answer DNS with 0.0.0.0, lalu **Save & Apply**.
 
-Daftar dari [oisd](https://oisd.nl) (GPL-3.0), diperbarui setiap hari:
+Pilihan daftar. Kalau masih ada iklan yang lolos dari oisd big, pakai daftar pertama:
 
 | Daftar | Link | Entri | RAM |
 |---|---|---|---|
+| oisd big + tambahan | `https://raw.githubusercontent.com/dudul19/config-openclash/main/rule_provider/adblock.yaml` | ~224 ribu | ~19 MB |
 | oisd big (disarankan) | `https://big.oisd.nl/domainswild2` | ~214 ribu | ~18 MB |
 | oisd small (router RAM kecil) | `https://small.oisd.nl/domainswild2` | ~64 ribu | ~6 MB |
 | oisd nsfw (situs dewasa) | `https://nsfw.oisd.nl/domainswild2` | ~445 ribu | ~38 MB |
 | oisd nsfw small | `https://nsfw-small.oisd.nl/domainswild2` | ~16 ribu | ~2 MB |
+
+Daftar oisd dari [oisd.nl](https://oisd.nl) (GPL-3.0), diperbarui setiap hari.
 
 Iklan dari domain yang sama dengan kontennya (misalnya iklan YouTube) tidak bisa diblokir lewat DNS.
 
