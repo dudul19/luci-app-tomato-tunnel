@@ -50,6 +50,12 @@ type Main struct {
 	QUICMode      string
 	BlockAds      bool
 	DirectDomains []string
+	RulesOn       bool
+	RulesDefault  string
+	RulesBlockDNS bool
+	Rules         []string
+	RuleSets      []RuleSet
+	RulesetEvery  int
 	LogLevel      string
 	UpdateRepo    string
 	UpdateChannel string
@@ -60,6 +66,12 @@ type Main struct {
 	IP            ChangeIP
 	IPTarget      string
 	Modems        []ChangeIP
+}
+
+type RuleSet struct {
+	ID   string
+	Name string
+	URL  string
 }
 
 type ChangeIP struct {
@@ -164,6 +176,8 @@ func (p Profile) Expired(now time.Time) bool {
 	t, ok := p.ExpiryTime()
 	return ok && now.After(t)
 }
+
+var validID = regexp.MustCompile(`^[A-Za-z0-9_]{1,40}$`)
 
 type Config struct {
 	Main      Main
@@ -296,6 +310,10 @@ func FromSections(ss []*uci.Section) (*Config, error) {
 		case "schedule":
 			c.Schedules = append(c.Schedules, Schedule{ID: s.Name, Time: strings.TrimSpace(s.Get("time", "")), Days: s.Get("days", "daily"),
 				Action: s.Get("action", "account"), Value: s.Get("value", ""), End: strings.TrimSpace(s.Get("end", "")), Enabled: s.Get("enabled", "1") != "0"})
+		case "ruleset":
+			if s.Name != "" && validID.MatchString(s.Name) {
+				c.Main.RuleSets = append(c.Main.RuleSets, RuleSet{ID: s.Name, Name: s.Get("name", s.Name), URL: strings.TrimSpace(s.Get("url", ""))})
+			}
 		case "profile":
 			p := readProfile(s)
 			if p.Order == 0 {
@@ -402,6 +420,15 @@ func readMain(m *Main, s *uci.Section) {
 			m.DirectDomains = append(m.DirectDomains, v)
 		}
 	}
+	m.RulesOn = b(s, "rules", false)
+	m.RulesDefault = oneOf(s.Get("rules_default", "tunnel"), "tunnel", "tunnel", "direct", "block")
+	m.RulesBlockDNS = s.Get("rules_block", "dns") != "conn"
+	m.RulesetEvery = n(s, "ruleset_every", 24, 0, 24*30)
+	for _, v := range s.Lists["rule"] {
+		if v = strings.TrimSpace(v); v != "" {
+			m.Rules = append(m.Rules, v)
+		}
+	}
 	for _, v := range s.Lists["bypass"] {
 		if v = bypassEntry(v); v != "" {
 			m.Bypass = append(m.Bypass, v)
@@ -473,7 +500,7 @@ func readProfile(s *uci.Section) Profile {
 		DNSEdns:    n(s, "dns_edns", 1400, 512, 4096),
 		DNSWindow:  n(s, "dns_kcp_window", 512, 32, 4096),
 		DNSPolls:   n(s, "dns_polls", 1, 0, 4),
-		DNSSockets: n(s, "dns_sockets", 4, 1, 16),
+		DNSSockets: n(s, "dns_sockets", 1, 1, 16),
 		DNSRTOMax:  n(s, "dns_rto_max", 0, 0, 60000),
 		DNSEarly:   b(s, "dns_early_resend", true),
 		Order:      n(s, "order", 0, 0, 100000),

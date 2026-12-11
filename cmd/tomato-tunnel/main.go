@@ -38,6 +38,9 @@ usage:
   tomato-tunnel update check             check GitHub for a newer release (JSON)
   tomato-tunnel update install           download, verify and install it
   tomato-tunnel xray install|remove      add or remove the Xray add-on (from GitHub)
+  tomato-tunnel rules-check <site|ip>    which rule catches a site (JSON)
+  tomato-tunnel ruleset-test <url>       download a rule-set and count it (JSON)
+  tomato-tunnel ruleset-update [id|all]  download rule-sets now
   tomato-tunnel bot                      run the Telegram bot (Settings › Telegram)
   tomato-tunnel bot-pair                 make a 6-digit pairing code (valid 5 minutes)
   tomato-tunnel version
@@ -116,6 +119,16 @@ func main() {
 		if !r.OK {
 			os.Exit(1)
 		}
+	case "rules-check":
+		os.Exit(rulesCheck(os.Args[2:]))
+	case "ruleset-test":
+		os.Exit(rulesetTest(os.Args[2:]))
+	case "ruleset-update":
+		os.Exit(rulesetUpdate(os.Args[2:]))
+	case "rules-state":
+		os.Exit(rulesState())
+	case "ruleset-prune":
+		os.Exit(rulesetPrune())
 	case "changeip-detect":
 		out := map[string]any{"at": changeip.DetectAT()}
 		if m, err := changeip.MMModems(); err == nil {

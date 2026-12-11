@@ -24,6 +24,8 @@ type flow struct {
 	proto   string
 	dst     atomic.Value
 	account string
+	rule    string
+	mac     string
 	start   time.Time
 	rx, tx  atomic.Int64
 	lrx     int64
@@ -171,7 +173,10 @@ type connRow struct {
 	RateTX  int64    `json:"rate_tx"`
 	Age     int64    `json:"age"`
 	Devices []string `json:"devices,omitempty"`
-	Seen    bool     `json:"-"`
+	Rule    string   `json:"rule,omitempty"`
+	Act     string   `json:"act,omitempty"`
+	mac     string
+	Seen    bool `json:"-"`
 }
 
 type connsFile struct {
@@ -193,7 +198,7 @@ func (d *Daemon) writeConns() {
 	for _, f := range t.m {
 		rx, tx := f.rx.Load(), f.tx.Load()
 		dst, _ := f.dst.Load().(string)
-		r := connRow{Proto: f.proto, Dst: dst, Account: f.account, RX: rx, TX: tx,
+		r := connRow{Proto: f.proto, Dst: dst, Account: f.account, Rule: f.rule, mac: f.mac, RX: rx, TX: tx,
 			RateRX: int64(float64(rx-f.lrx) / secs), RateTX: int64(float64(tx-f.ltx) / secs), Age: int64(now.Sub(f.start).Seconds())}
 		f.lrx, f.ltx = rx, tx
 		if h, _, err := net.SplitHostPort(dst); err == nil {
@@ -212,7 +217,7 @@ func (d *Daemon) writeConns() {
 	t.mu.Unlock()
 
 	ct := conntrack()
-	leases := leaseNames()
+	leases, macs := leaseNames()
 	dev := func(ip string) string {
 		if n := leases[ip]; n != "" {
 			return n + " (" + ip + ")"
@@ -225,6 +230,13 @@ func (d *Daemon) writeConns() {
 		k := rows[i].Proto + " " + rows[i].Dst
 		for _, src := range ct[k] {
 			rows[i].Devices = appendUniq(rows[i].Devices, dev(src))
+		}
+		if m := rows[i].mac; m != "" {
+			if ip := macs[m]; ip != "" {
+				rows[i].Devices = appendUniq(rows[i].Devices, dev(ip))
+			} else {
+				rows[i].Devices = appendUniq(rows[i].Devices, m)
+			}
 		}
 		used[k] = true
 	}
@@ -246,7 +258,34 @@ func (d *Daemon) writeConns() {
 			for _, s := range srcs {
 				r.Devices = appendUniq(r.Devices, dev(s))
 			}
+			if a, l := d.peekRule(r.Dst, r.Host); l != "" {
+				r.Act, r.Rule = a, l
+				switch a {
+				case "Direct":
+					r.Account = "Direct"
+				case "Block":
+					r.Account = "Blocked"
+				}
+			}
 			rows = append(rows, r)
+		}
+	}
+	if d.ruleEngine().On() {
+		for i := range rows {
+			r := &rows[i]
+			if r.Act != "" {
+				continue
+			}
+			switch {
+			case r.Account == "Blocked":
+				r.Act = "Block"
+			case r.Account == "Direct":
+				r.Act = "Direct"
+			case r.Rule != "":
+				r.Act = "Tunnel"
+			case r.Proto != "dns" && r.Dst != "UDPGW":
+				r.Act, r.Rule = d.peekRule(r.Dst, r.Host)
+			}
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool {
@@ -319,17 +358,20 @@ func conntrack() map[string][]string {
 	return out
 }
 
-func leaseNames() map[string]string {
-	out := map[string]string{}
+func leaseNames() (map[string]string, map[string]string) {
+	out, macs := map[string]string{}, map[string]string{}
 	b, err := os.ReadFile(LeasesFile)
 	if err != nil {
-		return out
+		return out, macs
 	}
 	for _, l := range strings.Split(string(b), "\n") {
 		f := strings.Fields(l)
+		if len(f) >= 3 {
+			macs[strings.ToLower(f[1])] = f[2]
+		}
 		if len(f) >= 4 && f[3] != "*" {
 			out[f[2]] = f[3]
 		}
 	}
-	return out
+	return out, macs
 }

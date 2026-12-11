@@ -26,6 +26,7 @@ import (
 type XrayOpts struct {
 	Shared        bool
 	DirectDomains []string
+	Rules         []any
 	BlockAds      bool
 	BlockQUIC     bool
 	CheckURL      string
@@ -167,6 +168,7 @@ func XrayConfig(p config.Profile, port int, iface, serverIP string, o XrayOpts) 
 		rules = append(rules, map[string]any{"type": "field", "domain": ds, "outboundTag": "direct"})
 	}
 	rules = append(rules, xrayBlockRules(o)...)
+	rules = append(rules, o.Rules...)
 
 	in := map[string]any{"tag": "in", "listen": "127.0.0.1", "port": port, "protocol": "socks",
 		"settings": map[string]any{"auth": "noauth", "udp": true, "ip": "127.0.0.1"}}

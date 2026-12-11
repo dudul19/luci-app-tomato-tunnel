@@ -271,12 +271,14 @@ dns_up() {
 		{
 			echo "noresolv=$(uci -q get dhcp.@dnsmasq[0].noresolv)"
 			echo "server=$(uci -q get dhcp.@dnsmasq[0].server)"
+			echo "addmac=$(uci -q get dhcp.@dnsmasq[0].addmac)"
 		} > "$DNSBAK"
 	fi
 	uci -q batch <<UCI
 set dhcp.@dnsmasq[0].noresolv='1'
 delete dhcp.@dnsmasq[0].server
 add_list dhcp.@dnsmasq[0].server='127.0.0.1#$DNS_PORT'
+set dhcp.@dnsmasq[0].addmac='1'
 commit dhcp
 UCI
 	/etc/init.d/dnsmasq restart >/dev/null 2>&1
@@ -285,8 +287,9 @@ UCI
 
 dns_down() {
 	[ -f "$DNSBAK" ] || return 0
-	local nr srv s cur
+	local nr srv s cur am
 	nr=$(sed -n 's/^noresolv=//p' "$DNSBAK")
+	am=$(sed -n 's/^addmac=//p' "$DNSBAK")
 	srv=$(sed -n 's/^server=//p' "$DNSBAK")
 	rm -f "$DNSBAK"
 	cur=" $(uci -q get dhcp.@dnsmasq[0].server) "
@@ -302,6 +305,7 @@ dns_down() {
 	uci -q delete dhcp.@dnsmasq[0].server
 	for s in $srv; do uci -q add_list dhcp.@dnsmasq[0].server="$s"; done
 	if [ -n "$nr" ]; then uci -q set dhcp.@dnsmasq[0].noresolv="$nr"; else uci -q delete dhcp.@dnsmasq[0].noresolv; fi
+	if [ -n "$am" ]; then uci -q set dhcp.@dnsmasq[0].addmac="$am"; else uci -q delete dhcp.@dnsmasq[0].addmac; fi
 	uci -q commit dhcp
 	/etc/init.d/dnsmasq restart >/dev/null 2>&1
 	log "dnsmasq restored"

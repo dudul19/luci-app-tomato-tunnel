@@ -707,3 +707,61 @@ svg.tt-wm { background: transparent !important; }
 .tt-uscroll { max-height: 26em; overflow-y: auto; overscroll-behavior: contain; padding-right: .4em; }
 .tt-umore { display: flex; align-items: center; justify-content: space-between; gap: .8em; padding-top: .5em; flex-wrap: wrap; }
 .tt-umore .btn { margin: 0 !important; }
+
+.tt-rk { font-weight: 700; white-space: nowrap; }
+.tt-rk-t { color: #2b8fd6; }
+.tt-rk-d { color: #2e9d48; }
+.tt-rk-b { color: #d9363e; }
+.tt-rhead { margin-top: 1.2em !important; }
+.tt-rdesc { font-size: 12.5px; opacity: .75; margin: 0 0 .6em; line-height: 1.45; }
+.tt-rlist { display: grid; grid-template-columns: 2.2em minmax(7em, .9fr) minmax(0, 1.8fr) 5.5em 5em auto; border-top: 1px solid var(--tt-ln, rgba(127, 127, 127, .3)); font-size: 13px; }
+.tt-rrow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; gap: .3em 1em; align-items: center; padding: .5em .2em; border-bottom: 1px solid var(--tt-ln, rgba(127, 127, 127, .3)); }
+.tt-rrow > span { min-width: 0; overflow-wrap: anywhere; }
+.cbi-section-node > div:last-child > .tt-rlist:last-child > .tt-rrow:last-child { border-bottom: 0; }
+.tt-rh { font-size: 12px; font-weight: 600; opacity: .7; }
+.tt-rempty { display: block; }
+.tt-slist { grid-template-columns: minmax(7em, 1fr) minmax(0, 1.8fr) 6em minmax(8em, 1.2fr) auto; }
+.tt-rt { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12px; opacity: .8; }
+.tt-rb { display: flex; flex-wrap: nowrap; gap: .35em; justify-content: flex-end; }
+.tt-rb .cbi-button { margin: 0 !important; }
+.tt-ric { min-width: 2.4em; padding: 0 .5em !important; }
+.tt-su { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-rchk { max-width: 40em; margin-top: .8em; }
+.tt-rchkin { max-width: 40em; }
+.tt-crow.tt-crule { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .6fr) minmax(0, .5fr); }
+.tt-crl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 860px) {
+	.tt-rh { display: none; }
+	.tt-rlist { display: block; }
+	.tt-rrow { grid-template-columns: 2em minmax(0, 1fr) auto; grid-template-areas: "n t a" "n v h" "b b b"; padding: .7em .1em; }
+	.tt-rrow > .tt-rn { grid-area: n; align-self: start; opacity: .6; }
+	.tt-rrow > .tt-rt { grid-area: t; }
+	.tt-rrow > .tt-rv { grid-area: v; }
+	.tt-rrow > .tt-ra { grid-area: a; justify-self: end; }
+	.tt-rrow > .tt-rhit { grid-area: h; justify-self: end; font-size: 12px; opacity: .7; }
+	.tt-rrow > .tt-rhit::after { content: " hits"; }
+	.tt-rrow > .tt-rb { grid-area: b; display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; margin-top: .3em; }
+	.tt-rrow.tt-rdef > .tt-rb { display: none; }
+	.tt-rb .cbi-button { min-height: 40px; }
+	.tt-srow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n e" "u u" "s s" "b b"; }
+	.tt-srow > .tt-sn { grid-area: n; }
+	.tt-srow > .tt-se { grid-area: e; justify-self: end; }
+	.tt-srow > .tt-su { grid-area: u; }
+	.tt-srow > .tt-st { grid-area: s; font-size: 12px; }
+	.tt-srow > .tt-rb { grid-area: b; display: grid; grid-template-columns: 1fr 1fr; }
+	.tt-crow.tt-crule { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "site site site" "dev spd spd" "rule rule rule" "acc tot age"; }
+	.tt-crow .tt-crl { grid-area: rule; }
+}
+.tt-crl a.tt-rk { text-decoration: none; }
+.tt-crl a.tt-rk:hover { text-decoration: underline; }
+.tt-crl a.tt-rk-t { color: #2b8fd6; }
+.tt-crl a.tt-rk-d { color: #2e9d48; }
+.tt-crl a.tt-rk-b { color: #d9363e; }
+.tt-mf { margin: 0 0 .9em; }
+.tt-mfl { display: block; font-weight: 600; margin: 0 0 .35em; padding: 0; float: none; width: auto; text-align: start; }
+.tt-mf > select, .tt-mf > input, .tt-mf > textarea, .tt-mf > div > select, .tt-mf > div > input, .tt-mf > div > textarea { display: block; width: 100% !important; max-width: 100% !important; min-width: 0 !important; box-sizing: border-box; margin: 0 !important; }
+.tt-mfh { font-size: 12px; opacity: .75; margin-top: .35em; line-height: 1.45; overflow-wrap: anywhere; }
+.tt-mfh code { font-size: 11.5px; background: rgba(127, 127, 127, .16) !important; color: inherit !important; padding: 0 .3em; border-radius: 3px; }
+.tt-mintro { margin: 0 0 .7em; }
+.tt-mpath { margin: -.4em 0 .9em; }
+.tt-mfoot { margin-top: 1em; padding-top: .8em; border-top: 1px solid rgba(127, 127, 127, .25); }

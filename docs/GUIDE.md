@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.8.0**.
+Every feature up to **version 1.8.1**.
 
 ## Contents
 
@@ -18,13 +18,14 @@ Every feature up to **version 1.8.0**.
 10. [Change IP](#10-change-ip)
 11. [Usage tab](#11-usage-tab)
 12. [Settings](#12-settings)
-13. [Telegram bot](#13-telegram-bot)
-14. [Log tab](#14-log-tab)
-15. [Update](#15-update)
-16. [Payload tags](#16-payload-tags)
-17. [CPU and RAM](#17-cpu-and-ram)
-18. [Common problems](#18-common-problems)
-19. [Version history](#19-version-history)
+13. [Rules](#13-rules)
+14. [Telegram bot](#14-telegram-bot)
+15. [Log tab](#15-log-tab)
+16. [Update](#16-update)
+17. [Payload tags](#17-payload-tags)
+18. [CPU and RAM](#18-cpu-and-ram)
+19. [Common problems](#19-common-problems)
+20. [Version history](#20-version-history)
 
 ---
 
@@ -110,7 +111,7 @@ Other combinations: **Custom combination**.
 Fields:
 
 - **Bug host**: TLS SNI and `[bug]` in the payload.
-- **Payload text**: see [section 16](#16-payload-tags).
+- **Payload text**: see [section 17](#17-payload-tags).
 - **Server host**, **Bug host**, **Remote proxy** accept `[rotate=a;b;c]` or `[random=a;b;c]`.
 - **[split] delay**: pause between payload parts (default 1000 ms).
 - **Remote proxy**: connect through `ip:port`.
@@ -165,6 +166,8 @@ VLESS, VMess or Trojan over TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with TLS
 
 Live connections: device, site, account, speed, total, time. Can be filtered.
 
+When [Rules](#13-rules) are on, the **Rule** column shows the rule that caught each connection, colored by its action. Click it to open the rule. Blocked rows stay for 1 minute.
+
 ## 8. Modes: Manual, Fallback, Auto, Balance
 
 | Mode | What it does |
@@ -215,12 +218,12 @@ Each modem needs its own interface (**Network › Interfaces**) with **Use defau
 | Restart interface | `ifdown` / `ifup` (most RNDIS/QMI modems) |
 | Airplane mode (AT) | AT commands on the modem port (**Detect** finds it) |
 | ModemManager | `mmcli` off / on |
-| HiLink / Orbit | Data off / on through the modem web API |
+| HiLink / Orbit | Network scan through the modem web API: the modem leaves the network and joins again |
 | Android phone (ADB) | Airplane mode on the tethered phone |
 
 - **+ Add modem**: each modem has its own method, interface, schedule and IP ranges.
 - **Interface**: this modem's interface (**Network › Interfaces**). Must be right.
-- **Wait in between**: how long the modem stays off, at least 1 second.
+- **Wait in between**: how long the modem stays off, at least 1 second. Not used for HiLink.
 - **Max tries**: try limit (1–20).
 - **After failed connects**: change IP automatically after several failed connects.
 - **Every (hours)**: scheduled change, `0` = off.
@@ -329,13 +332,11 @@ Each line: **time**, **days**, **action**, value, **until**.
 | SOCKS5 port / listen | Default `127.0.0.1:1080` |
 | Outgoing interface | Way out for accounts on Auto |
 | DNS through the tunnel / DNS server | DNS over the tunnel, default `1.1.1.1` |
-| Manage dnsmasq | Point dnsmasq at the tunnel DNS, restored on Stop |
+| Manage dnsmasq | Point dnsmasq at the tunnel DNS, restored on Stop. Also shows the device on Blocked rows |
 | Router traffic through the tunnel | Speedtest, opkg, curl on the router use the tunnel too (default on) |
-| Indonesian IPs go direct | Local sites and games skip the tunnel |
 | Direct IPs / devices | Skip the tunnel, one per line |
-| Direct domains | Leave through the modem (banks, games), subdomains included |
+| Direct sites, Indonesian IPs, ad blocking | Moved to [Rules](#13-rules); old settings are moved over automatically |
 | Tailscale | See below |
-| Block ads (Xray) | Small ad list |
 | SSH compatibility | Auto / Legacy / Modern |
 
 **Tailscale** (when installed on the router, TUN mode):
@@ -347,11 +348,77 @@ Each line: **time**, **days**, **action**, value, **until**.
 
 ### Telegram, Appearance, About & update
 
-- **Telegram**: [section 13](#13-telegram-bot).
+- **Telegram**: [section 14](#14-telegram-bot).
 - **Appearance**: seven banners (Christmas is new), your own image (JPG/PNG/WebP, ~1200×200, max 500 KB), or none.
-- **About & update**: [section 15](#15-update).
+- **About & update**: [section 16](#16-update).
 
-## 13. Telegram bot
+## 13. Rules
+
+**Settings › Rules** decides which sites go through the tunnel, leave directly through the modem, or are blocked. Works in every mode and for every protocol.
+
+| Setting | What it does |
+|---|---|
+| Use rules | Off: everything goes through the tunnel |
+| When nothing matches | Where traffic goes when no rule matches: **Tunnel** (default), Direct or Block |
+| Blocked sites | **Answer DNS with 0.0.0.0** (recommended): blocked at DNS, never uses the tunnel. Needs DNS through the tunnel and Manage dnsmasq. **Drop the connection only**: only the connection is dropped |
+
+### Rule list
+
+Checked from the top; the first match wins. Change the order with the arrow buttons.
+
+| Type | Matches | Example |
+|---|---|---|
+| DOMAIN-SUFFIX | The domain and all its subdomains | `klikbca.com` |
+| DOMAIN | Only that name | `api.example.com` |
+| DOMAIN-KEYWORD | Site names containing the word | `ads` |
+| IP-CIDR | One IP or a range | `10.0.0.0/8` |
+| GEOIP | All Indonesian IPs | `ID` |
+| DST-PORT | One port or a range | `5000-5100` |
+| RULE-SET | A list from Rule-sets | `Ads` |
+
+- **Action**: Tunnel, Direct or Block.
+- **Add rule** takes several values at once, one per line.
+- **Import Clash rules…**: paste the `rules:` part of a Clash config. Each group maps to Tunnel, Direct or Block; `MATCH` becomes When nothing matches. Unsupported rules are skipped and listed. Add a RULE-SET under Rule-sets first.
+
+### Rule-sets
+
+Domain or IP lists from a link (`https://…`) or a file on the router.
+
+- Formats: domain list, hosts, adblock (`||site^`), Clash list or Clash YAML (`payload:`).
+- Kept on the router, so rules keep working when a link is down.
+- **Update every**: 12 hours to 7 days, or only on **Update all**. A file on the router is read again when it changes.
+- To change the entries: edit the list at its link or file, then **Update all**. The copy in `/etc/tomato-tunnel/rulesets/` is replaced on every update, do not edit it.
+- Put your own files in `/etc/tomato-tunnel/lists/`; they are kept on sysupgrade.
+
+### Check a site
+
+Type a site or IP to see which rule catches it. Uses the saved rules.
+
+### Example: block ads
+
+1. **Add rule-set**: Name `Ads`, Link `https://big.oisd.nl/domainswild2`.
+2. **Add rule**: Type RULE-SET, `Ads`, Action **Block**.
+3. Turn on **Use rules**, set **Blocked sites** to Answer DNS with 0.0.0.0, then **Save & Apply**.
+
+Lists from [oisd](https://oisd.nl) (GPL-3.0), updated daily:
+
+| List | Link | Entries | RAM |
+|---|---|---|---|
+| oisd big (recommended) | `https://big.oisd.nl/domainswild2` | ~214k | ~18 MB |
+| oisd small (low-RAM routers) | `https://small.oisd.nl/domainswild2` | ~64k | ~6 MB |
+| oisd nsfw (adult sites) | `https://nsfw.oisd.nl/domainswild2` | ~445k | ~38 MB |
+| oisd nsfw small | `https://nsfw-small.oisd.nl/domainswild2` | ~16k | ~2 MB |
+
+Ads served from the same domain as the content (for example YouTube ads) cannot be blocked through DNS.
+
+### Example: banks and local sites direct
+
+| Type | Value | Action |
+|---|---|---|
+| DOMAIN-SUFFIX | `klikbca.com` | Direct |
+| GEOIP | `ID` | Direct |
+
+## 14. Telegram bot
 
 1. Create a bot with [@BotFather](https://t.me/BotFather), paste the token.
 2. **Enable bot**, save.
@@ -359,15 +426,15 @@ Each line: **time**, **days**, **action**, value, **until**.
 
 Features: status, switch account/mode, Change IP, start/stop, usage, manage accounts, update, backup, reboot. Alerts: drop/return, switch, failed login, expiry, IP change, new device, update, daily report.
 
-## 14. Log tab
+## 15. Log tab
 
 Level (Info, Debug, Errors), auto-scroll, download, clear.
 
-## 15. Update
+## 16. Update
 
 **Settings › About & update** installs new releases from GitHub, settings kept. Channel Stable or Beta. The Xray add-on updates too.
 
-## 16. Payload tags
+## 17. Payload tags
 
 For SSH and Xray payloads. Case-insensitive. With Xray, leave the `Upgrade` header out unless the server answers it.
 
@@ -397,7 +464,7 @@ GET / HTTP/1.1[crlf]Host: [bug][crlf]Upgrade: websocket[crlf]Connection: Upgrade
 HEAD / HTTP/1.1[crlf]Host: [bug][crlf][crlf]PATCH / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf][split]HTTP/1.1[crlf][crlf]
 ```
 
-## 17. CPU and RAM
+## 18. CPU and RAM
 
 King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 
@@ -409,8 +476,9 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 
 - SSH and ZiVPN accounts add only a few MB. Tailscale ~35–50 MB.
 - On S905X and similar, Balance at 80–100 Mbps can use 1.5–2 cores.
+- Rule-sets: about 85 bytes of RAM per entry (224 thousand entries ≈ 19 MB). Not loaded while Use rules is off.
 
-## 18. Common problems
+## 19. Common problems
 
 **Second modem fails with "network unreachable"**: same metric on both interfaces, or "Use default gateway" off. See [section 9](#9-balance).
 
@@ -428,9 +496,11 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 
 **Page looks old after an update**: refresh with Ctrl+Shift+R, or clear the browser cache on a phone.
 
+**Ads still show**: DNS through the tunnel must be Yes and Manage dnsmasq on. Phones with their own Private DNS skip the block.
+
 **Xray with payload: "server answered … not 101"**: turn on Enhanced, or check Bug host, Path and Host header.
 
-## 19. Version history
+## 20. Version history
 
 | Version | Highlights |
 |---|---|
@@ -454,6 +524,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 | 1.7.8 | Steady SlowDNS speed, A/AAAA no longer stall |
 | 1.7.9 | Start on boot waits for WAN, fewer SSH reconnects, smoother Xray, more accurate ADB Change IP |
 | 1.8.0 | Lighter and safer on small routers, clean uninstall, faster reconnect, Christmas banner |
+| 1.8.1 | Rules (Tunnel, Direct, Block per site, rule-sets from a link or file, Clash import), Rule column in Connections, HiLink Change IP by network scan, SlowDNS UDP sockets default 1 |
 
 ---
 

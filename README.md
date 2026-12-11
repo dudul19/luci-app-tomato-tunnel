@@ -47,9 +47,13 @@ Dashboard (v1.7.0 shown, same look in v1.8.0) on ImmortalWrt with the router's o
   Switch profiles without Stop / Start. The page follows your LuCI theme.
 - **Real ping**: each account logs in and opens the check URL through itself,
   so a dead or locked account shows failed. Unified delay measures ping without the handshake.
-- **Connections** tab: every connection with its device, site, account and
-  speed, filtered per account with one click, one card per connection on a
-  phone.
+- **Rules**: Tunnel, Direct or Block per site, IP, Indonesian IPs or port, in
+  every mode. Rule-sets from a link or a file on the router (domain list,
+  hosts, adblock, Clash), Clash rules import and a site check. Blocked sites
+  get a 0.0.0.0 DNS answer, so ads never use the tunnel.
+- **Connections** tab: every connection with its device, site, account, rule
+  and speed, filtered per account with one click, one card per connection on
+  a phone.
 - **Profile selection**: Manual, Fallback (goes back to your chosen account
   once it works again), Auto (fastest) and **Balance**:
   several accounts at once, each on its own modem, so the speed of the modems
@@ -67,8 +71,7 @@ Dashboard (v1.7.0 shown, same look in v1.8.0) on ImmortalWrt with the router's o
   100.x addresses, and LuCI opens over Tailscale from anywhere.
 - **Telegram bot**: control, alerts and a daily report, English or Bahasa
   Indonesia.
-- Indonesian IPs and chosen domains go direct for every account type, Block
-  QUIC (Auto, for steadier YouTube), small ad block list (Xray).
+- Block QUIC (Auto, for steadier YouTube).
 - Updates from GitHub inside LuCI, checked with SHA256.
 
 ## Install
@@ -147,6 +150,7 @@ offered on the Beta channel.
 | `internal/proxy` | SOCKS5 with UDP over UDPGW, transparent redirect, DNS forwarder |
 | `internal/daemon` | reconnect, ping check, live profile switch, latency test, Balance and status |
 | `internal/usage` | daily, per-account and per-device traffic statistics |
+| `internal/rules` | rules engine, rule-set download and parsing, Xray routing for rules |
 | `internal/changeip` | Change IP methods (interface, AT, ModemManager, HiLink, ADB), IP ranges |
 | `internal/bot` | Telegram bot: menus, alerts, daily report, pairing |
 | `root/` | OpenWrt files: init script, network script, LuCI page |

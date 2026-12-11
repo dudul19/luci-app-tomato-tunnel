@@ -24,6 +24,7 @@ import (
 	"github.com/dudul19/tomato-tunnel/internal/config"
 	"github.com/dudul19/tomato-tunnel/internal/logx"
 	"github.com/dudul19/tomato-tunnel/internal/proxy"
+	"github.com/dudul19/tomato-tunnel/internal/rules"
 	"github.com/dudul19/tomato-tunnel/internal/tunnel"
 	"github.com/dudul19/tomato-tunnel/internal/update"
 	"github.com/dudul19/tomato-tunnel/internal/usage"
@@ -146,16 +147,34 @@ type Daemon struct {
 	flows        flowTable
 	mainBad      atomic.Bool
 	failRun      int
+	rset         atomic.Pointer[rules.Engine]
+	rulesDirty   atomic.Bool
 }
 
 func (d *Daemon) Dial(addr string) (net.Conn, error) {
+	act, label := d.ruleForAddr(addr)
+	switch act {
+	case rules.Block:
+		d.blockedFlow("tcp", addr, label)
+		return nil, errBlocked
+	case rules.Direct:
+		c, err := tunnel.DirectDialer(d.directIface()).Dial("tcp", addr)
+		if err != nil {
+			return nil, err
+		}
+		return d.track(c, addr, "Direct", label), nil
+	}
 	if h, _, err := net.SplitHostPort(addr); err == nil && d.directFor(h) {
 		c, err := tunnel.DirectDialer(d.directIface()).Dial("tcp", addr)
 		if err != nil {
 			return nil, err
 		}
-		return d.track(c, addr, "Direct"), nil
+		return d.track(c, addr, "Direct", label), nil
 	}
+	return d.dialTunnel(addr, label)
+}
+
+func (d *Daemon) dialTunnel(addr, label string) (net.Conn, error) {
 	p := d.pool.Load()
 	if d.balancing() {
 		if c, ok, err := d.balanceDial(p, addr); ok {
@@ -166,7 +185,7 @@ func (d *Daemon) Dial(addr string) (net.Conn, error) {
 			if bc, ok := c.(*balConn); ok && bc.pool != nil {
 				name = bc.pool.P.Name
 			}
-			return d.track(c, addr, name), nil
+			return d.track(c, addr, name, label), nil
 		}
 	}
 	if p == nil {
@@ -176,17 +195,19 @@ func (d *Daemon) Dial(addr string) (net.Conn, error) {
 	if err != nil {
 		return c, err
 	}
-	return d.track(c, addr, p.P.Name), nil
+	return d.track(c, addr, p.P.Name, label), nil
 }
 
-func (d *Daemon) track(c net.Conn, addr, account string) net.Conn {
+func (d *Daemon) track(c net.Conn, addr, account, rule string) net.Conn {
 	proto := "tcp"
 	if h, _, err := net.SplitHostPort(addr); err == nil {
 		if ip := net.ParseIP(h); ip != nil && ip.IsLoopback() {
 			proto, addr = "udp", "UDPGW"
 		}
 	}
-	return &trackConn{Conn: c, f: d.flows.add(proto, addr, account), t: &d.flows}
+	f := d.flows.add(proto, addr, account)
+	f.rule = rule
+	return &trackConn{Conn: c, f: f, t: &d.flows}
 }
 
 func (d *Daemon) BlockQUIC() bool {
@@ -201,7 +222,26 @@ func (d *Daemon) BlockQUIC() bool {
 }
 
 func (d *Daemon) NativeUDPTo(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, data []byte)) (proxy.UDPRelay, bool, error) {
+	label := ""
+	if dst != nil {
+		var act rules.Action
+		act, label = d.ruleFor(dst.IP.String(), dst.Port)
+		if act == rules.Block {
+			d.blockedFlow("udp", dst.String(), label)
+			return nil, true, errBlocked
+		}
+		if act == rules.Direct {
+			return d.directRelay(dst, onPacket, label)
+		}
+	}
 	if dst != nil && d.directFor(dst.IP.String()) {
+		return d.directRelay(dst, onPacket, label)
+	}
+	return d.nativeUDPFor(dst, onPacket, label)
+}
+
+func (d *Daemon) directRelay(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, data []byte), label string) (proxy.UDPRelay, bool, error) {
+	{
 		var fp atomic.Pointer[flow]
 		r, err := d.newDirectUDP(func(src *net.UDPAddr, data []byte) {
 			if f := fp.Load(); f != nil {
@@ -213,17 +253,17 @@ func (d *Daemon) NativeUDPTo(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, d
 			return nil, true, err
 		}
 		f := d.flows.add("udp", dst.String(), "Direct")
+		f.rule = label
 		fp.Store(f)
 		return &trackRelay{UDPRelay: r, f: f, t: &d.flows}, true, nil
 	}
-	return d.nativeUDPFor(dst, onPacket)
 }
 
 func (d *Daemon) NativeUDP(onPacket func(src *net.UDPAddr, data []byte)) (proxy.UDPRelay, bool, error) {
-	return d.nativeUDPFor(nil, onPacket)
+	return d.nativeUDPFor(nil, onPacket, "")
 }
 
-func (d *Daemon) nativeUDPFor(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, data []byte)) (proxy.UDPRelay, bool, error) {
+func (d *Daemon) nativeUDPFor(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, data []byte), label string) (proxy.UDPRelay, bool, error) {
 	var fp atomic.Pointer[flow]
 	counted := func(src *net.UDPAddr, data []byte) {
 		if f := fp.Load(); f != nil {
@@ -242,6 +282,7 @@ func (d *Daemon) nativeUDPFor(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, 
 		name = p.P.Name
 	}
 	f := d.flows.add("udp", "", name)
+	f.rule = label
 	fp.Store(f)
 	return &trackRelay{UDPRelay: r, f: f, t: &d.flows}, native, nil
 }
@@ -329,6 +370,8 @@ func Run(cfgPath string, foreground bool) error {
 	// so clean up here before anything else is set up.
 	netScript(append(os.Environ(), "TUN="+TunName, "LAN="+cfg.Main.LanIface), "down")
 
+	d.loadRules()
+	d.writeRulesState(true)
 	if err := d.startServices(); err != nil {
 		log.Errorf("start", "%v", err)
 		d.set(func(s *Status) { s.State, s.Message = "failed", err.Error() })
@@ -336,6 +379,7 @@ func Run(cfgPath string, foreground bool) error {
 		return err
 	}
 	go d.statusLoop(ctx)
+	go d.rulesetLoop(ctx)
 	go d.scheduleLoop(ctx)
 	go d.modemStatus()
 	go d.balanceLoop(ctx)
@@ -366,7 +410,7 @@ func (d *Daemon) startServices() error {
 		d.svcs = append(d.svcs, r)
 	}
 	if m.DNSMode == "tunnel" {
-		dns := &proxy.DNS{Addr: net.JoinHostPort("127.0.0.1", strconv.Itoa(m.DNSPort)), Server: net.JoinHostPort(m.DNSServer, "53"), Up: d, Log: d.log, OnAnswer: d.flows.learnName}
+		dns := &proxy.DNS{Addr: net.JoinHostPort("127.0.0.1", strconv.Itoa(m.DNSPort)), Server: net.JoinHostPort(m.DNSServer, "53"), Up: tunnelOnly{d}, Log: d.log, OnAnswer: d.flows.learnName, Block: d.dnsBlock}
 		if err := dns.Start(); err != nil {
 			return fmt.Errorf("DNS port %d: %v", m.DNSPort, err)
 		}
@@ -489,6 +533,19 @@ func (d *Daemon) newPool(p config.Profile) *tunnel.Pool {
 	}
 	np := tunnel.NewPool(p, m.SSHCompat, iface, d.log)
 	np.X = XrayOpts(m)
+	if xr, notes := d.ruleEngine().XrayRules(true); len(xr) > 0 {
+		keep := map[string]any{"type": "field", "ip": []string{m.DNSServer}, "port": "53", "outboundTag": "proxy"}
+		if u, err := url.Parse(m.CheckURL); err == nil && u.Hostname() != "" {
+			np.X.Rules = append(np.X.Rules, map[string]any{"type": "field", "domain": []string{"full:" + u.Hostname()}, "outboundTag": "proxy"})
+		}
+		if net.ParseIP(m.DNSServer) != nil {
+			np.X.Rules = append(np.X.Rules, keep)
+		}
+		np.X.Rules = append(np.X.Rules, xr...)
+		for _, n := range notes {
+			d.log.Warnf("rules", "%s", n)
+		}
+	}
 
 	np.X.Shared = d.balancing()
 	return np
@@ -986,6 +1043,16 @@ func (d *Daemon) handleCmds(ctx context.Context) {
 			d.reloadProfiles()
 		case "reload-settings":
 			d.reloadSettings()
+		case "rules-reload":
+			d.reloadSettings()
+			d.loadRules()
+			d.writeRulesState(true)
+		case "ruleset-update":
+			go func() {
+				d.refreshRulesets(ctx, true)
+				d.loadRules()
+				d.writeRulesState(true)
+			}()
 		case "cancel":
 			d.mu.Lock()
 			c := d.swCancel
@@ -1081,7 +1148,7 @@ func (d *Daemon) netSetup() error {
 		"NET_MODE="+m.NetMode, "TUN="+TunName, "LAN="+m.LanIface,
 		"REDIR_PORT="+strconv.Itoa(m.RedirPort), "DNS_PORT="+strconv.Itoa(m.DNSPort),
 		"DNS_MODE="+m.DNSMode, "MANAGE_DNSMASQ="+b2s(m.ManageDnsmasq),
-		"BYPASS="+strings.Join(m.Bypass, " "), "BYPASS_ID="+b2s(m.BypassID), "ROUTER_SELF="+b2s(m.RouterSelf))
+		"BYPASS="+strings.Join(m.Bypass, " "), "BYPASS_ID="+b2s(m.BypassID || d.ruleEngine().GeoDirect()), "ROUTER_SELF="+b2s(m.RouterSelf))
 	out, err := netScript(env, "up")
 	if s := strings.TrimSpace(string(out)); s != "" {
 		d.log.Debugf("net", "%s", s)
@@ -1280,6 +1347,9 @@ func (d *Daemon) statusLoop(ctx context.Context) {
 		}
 		if connsWanted() {
 			d.writeConns()
+		}
+		if tick%5 == 0 {
+			d.writeRulesState(false)
 		}
 		p := d.pool.Load()
 		d.mu.Lock()

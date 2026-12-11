@@ -33,26 +33,36 @@ func TestHilink(t *testing.T) {
 			logged = true
 			http.SetCookie(w, &http.Cookie{Name: "SessionID", Value: "logged"})
 			io.WriteString(w, "<response>OK</response>")
-		case "/api/dialup/mobile-dataswitch":
+		case "/api/net/plmn-list":
 			if r.Header.Get("Cookie") != "SessionID=logged" {
 				io.WriteString(w, "<error><code>125002</code></error>")
 				return
 			}
-			b, _ := io.ReadAll(r.Body)
-			sw = append(sw, string(b))
-			io.WriteString(w, "<response>OK</response>")
+			sw = append(sw, r.Method)
+			io.WriteString(w, "<response><Networks></Networks></response>")
 		}
 	}))
 	defer srv.Close()
 	h := &Hilink{Addr: srv.URL, User: "admin", Pass: "secret"}
-	if err := h.DataSwitch(context.Background(), false); err != nil {
+	if err := h.Scan(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.DataSwitch(context.Background(), true); err != nil {
-		t.Fatal(err)
+	if len(sw) != 1 || sw[0] != "GET" {
+		t.Fatalf("scan calls %v", sw)
 	}
-	if len(sw) != 2 || !strings.Contains(sw[0], ">0<") || !strings.Contains(sw[1], ">1<") {
-		t.Fatalf("switch calls %v", sw)
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/webserver/SesTokInfo":
+			io.WriteString(w, "<response><SesInfo>SessionID=x</SesInfo><TokInfo>t</TokInfo></response>")
+		case "/api/user/state-login":
+			io.WriteString(w, "<response><State>0</State></response>")
+		case "/api/net/plmn-list":
+			io.WriteString(w, "<error><code>100002</code></error>")
+		}
+	}))
+	defer bad.Close()
+	if err := (&Hilink{Addr: bad.URL}).Scan(context.Background()); err == nil || !strings.Contains(err.Error(), "100002") {
+		t.Fatalf("scan error %v", err)
 	}
 	if !matchPrefix("114.12.3.4", []string{"10.", "114.12."}) || matchPrefix("114.10.1.1", []string{"114.12."}) {
 		t.Fatal("prefix")

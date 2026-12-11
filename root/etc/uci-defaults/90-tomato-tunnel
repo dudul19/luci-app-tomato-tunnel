@@ -41,6 +41,29 @@ if ! uci -q get tomato-tunnel.bot >/dev/null; then
 	uci set tomato-tunnel.bot.report_hour=0
 	uci commit tomato-tunnel
 fi
+if [ -z "$(uci -q get tomato-tunnel.main.rules_v)" ]; then
+	moved=0
+	set -f
+	for d in $(uci -q get tomato-tunnel.main.direct_domain); do
+		d=$(echo "${d#\*.}" | tr 'A-Z' 'a-z'); d=${d#.}
+		case "$d" in ''|*[!a-z0-9._-]*) continue ;; esac
+		[ -n "$d" ] && uci add_list tomato-tunnel.main.rule="DOMAIN-SUFFIX,$d,Direct" && moved=1
+	done
+	set +f
+	if [ "$(uci -q get tomato-tunnel.main.bypass_id)" = 1 ]; then
+		uci add_list tomato-tunnel.main.rule="GEOIP,ID,Direct"; moved=1
+	fi
+	if [ "$(uci -q get tomato-tunnel.main.block_ads)" = 1 ]; then
+		uci add_list tomato-tunnel.main.rule="RULE-SET,builtin_ads,Block"; moved=1
+	fi
+	uci -q delete tomato-tunnel.main.direct_domain
+	uci -q delete tomato-tunnel.main.bypass_id
+	uci -q delete tomato-tunnel.main.block_ads
+	[ "$moved" = 1 ] && uci set tomato-tunnel.main.rules=1
+	uci set tomato-tunnel.main.rules_v=1
+	uci commit tomato-tunnel
+fi
+mkdir -p /etc/tomato-tunnel/rulesets
 chmod 600 /etc/config/tomato-tunnel
 mkdir -p /etc/tomato-tunnel /www/luci-static/tomato-tunnel
 chmod 755 /www/luci-static/tomato-tunnel

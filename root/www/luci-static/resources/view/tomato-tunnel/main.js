@@ -250,7 +250,7 @@ function niceLabel(d) {
 	if (k === 'xray') return 'Xray · ' + xrayLabel(d);
 	return layerLabel(L);
 }
-var RESTART_KEYS = [ 'net_mode', 'socks_port', 'socks_listen', 'wan_iface', 'dns_mode', 'dns_server', 'manage_dnsmasq', 'bypass', 'bypass_id', 'router_self', 'block_ads', 'direct_domain', 'ssh_compat', 'check_url', 'unified_delay', 'block_quic', 'tailscale', 'check_interval', 'check_fail', 'sessions', 'log_level' ];
+var RESTART_KEYS = [ 'net_mode', 'socks_port', 'socks_listen', 'wan_iface', 'dns_mode', 'dns_server', 'manage_dnsmasq', 'bypass', 'bypass_id', 'router_self', 'block_ads', 'direct_domain', 'rules', 'rules_default', 'rules_block', 'rule', 'ssh_compat', 'check_url', 'unified_delay', 'block_quic', 'tailscale', 'check_interval', 'check_fail', 'sessions', 'log_level' ];
 var PROFILE_KEYS = [ 'name', 'type', 'use_payload', 'use_tls', 'use_slowdns', 'enhanced', 'insecure', 'host', 'port', 'user', 'pass', 'bug', 'ua', 'payload', 'proxy', 'udpgw', 'split_delay', 'dns_domain', 'dns_resolver', 'dns_pubkey', 'dns_type', 'dns_edns', 'dns_kcp_window', 'dns_polls', 'dns_sockets', 'dns_rto_max', 'dns_early_resend', 'expires', 'dashboard', 'wan', 'balance', 'balance_weight',
 	'x_proto', 'uuid', 'x_net', 'x_path', 'x_host', 'x_service', 'x_mode', 'x_flow', 'x_sec', 'sni', 'fp', 'pbk', 'sid', 'spx', 'vcn', 'pcs', 'x_paypos' ];
 function onDash(p) { return p.dashboard !== '0'; }
@@ -418,6 +418,15 @@ function row(title, widget, descr) {
 		E('div', { 'class': 'cbi-value-field' }, [ widget, descr ? E('div', { 'class': 'cbi-value-description' }, descr) : '' ])
 	]);
 }
+var LINK_RE = /^(https?:\/\/\S+|file:\/\/\/\S+|\/\S+)$/;
+var LINK_ERR = 'Use a link (http:// or https://) or a file path on the router, e.g. /etc/tomato-tunnel/lists/ads.txt';
+function isLocalLink(u) { return /^(\/|file:\/\/)/.test(u || ''); }
+function mfield(title, widget, hint) {
+	return E('div', { 'class': 'tt-mf' }, [ E('label', { 'class': 'tt-mfl' }, title), widget, hint ? (hint.nodeType ? hint : E('div', { 'class': 'tt-mfh' }, hint)) : '' ]);
+}
+function mfoot(kids) {
+	return E('div', { 'class': 'right tt-mfoot' }, kids.reduce(function(a, k) { if (a.length) a.push(' '); a.push(k); return a; }, []));
+}
 function textInput(value, oninput, attrs) {
 	var a = { 'class': 'cbi-input-text', 'type': 'text', 'value': value == null ? '' : value, 'input': function(ev) { oninput(ev.target.value); } };
 	Object.keys(attrs || {}).forEach(function(k) { a[k] = attrs[k]; });
@@ -497,7 +506,7 @@ return view.extend({
 				(t || '').split('\n').forEach(function(l) { var f = l.trim().split(/\s+/); if (f[0] && f[1]) L3[f[0]] = f[1]; });
 			}).catch(function() {})
 		]).then(function(data) {
-			return loadCss(L.resource('tomato-tunnel/tt.css') + '?v=' + encodeURIComponent((data[3] || '').trim()) + '-62').then(function() { return data; });
+			return loadCss(L.resource('tomato-tunnel/tt.css') + '?v=' + encodeURIComponent((data[3] || '').trim()) + '-70').then(function() { return data; });
 		});
 	},
 
@@ -1537,6 +1546,10 @@ return view.extend({
 			'512–4096. Default 1400.'));
 		rows.push(row('KCP window', bind('dns_kcp_window', { 'inputmode': 'numeric', 'placeholder': '512' }),
 			'32–4096. Default 512.'));
+		rows.push(row('UDP sockets', select(d.dns_sockets || '1', [ [ '1', '1 · steady (default)' ], [ '2', '2' ], [ '4', '4 · faster on some carriers' ] ], function(v) { d.dns_sockets = v === '1' ? '' : v; }),
+			'UDP ports for the queries. More can be faster on some carriers but less steady for downloads.'));
+		rows.push(row('Extra polls', select(d.dns_polls || '1', [ [ '0', '0 · like 1.7.5' ], [ '1', '1 (default)' ], [ '2', '2' ], [ '3', '3' ], [ '4', '4' ] ], function(v) { d.dns_polls = v === '1' ? '' : v; }),
+			'Extra queries per answer with data. More = faster download, but a busy resolver may drop them.'));
 		var presets = [ [ 'auto', 'Auto (operator / modem DNS)' ], [ '1.1.1.1', '1.1.1.1 (UDP)' ], [ '8.8.8.8', '8.8.8.8 (UDP)' ], [ 'https://cloudflare-dns.com/dns-query', 'DoH Cloudflare' ], [ 'dot:dns.google:853', 'DoT Google' ] ];
 		var isPresetVal = function(v) { return !v || presets.some(function(p) { return p[0] === v; }); };
 		if (d._resCustom === undefined) d._resCustom = !isPresetVal(d.dns_resolver);
@@ -1939,6 +1952,7 @@ return view.extend({
 			[ 'general', 'General', 'Start, reconnect, reminders' ],
 			[ 'changeip', 'Change IP', 'Modems, IP ranges' ],
 			[ 'network', 'Network', 'TUN, SOCKS, DNS, bypass' ],
+			[ 'rules', 'Rules', 'Direct, tunnel or block by site' ],
 			[ 'schedule', 'Schedule', 'Switch account, mode or tunnel on/off by time' ],
 			[ 'telegram', 'Telegram', 'Bot, alerts, remote control' ],
 			[ 'look', 'Appearance', 'Banner' ],
@@ -1946,6 +1960,7 @@ return view.extend({
 		];
 		if (!SUBS.some(function(x) { return x[0] === self.sub; })) this.sub = 'general';
 		this.snap = JSON.stringify(uci.get(CONF, 'main') || {});
+		this.snapSets = this.setsKey();
 		var nav = E('div', { 'class': 'tt-subnav', 'role': 'tablist', 'aria-label': 'Settings sections' });
 		var body = E('div');
 		var paint = function() {
@@ -1961,14 +1976,26 @@ return view.extend({
 		return [ trows([ E('div', { 'class': 'tt-row tt-setrow' }, [ E('div', { 'class': 'tt-rl' }, [ E('h3', {}, 'Settings'), nav ]), E('div', { 'class': 'tt-rr tt-setbody' }, [ body ]) ]) ]) ];
 	},
 
+	setsKey: function() {
+		return JSON.stringify(uci.sections(CONF, 'ruleset').map(function(s) { return [ s['.name'], s.name, s.url ]; }));
+	},
+
 	applySettings: function(btn) {
 		var self = this, before = {}, after = uci.get(CONF, 'main') || {};
 		try { before = JSON.parse(this.snap || '{}'); } catch (e) {}
 		var changed = RESTART_KEYS.filter(function(k) { return JSON.stringify(before[k]) !== JSON.stringify(after[k]); });
+		var setsChanged = this.setsKey() !== this.snapSets;
+		if (setsChanged) changed.push('ruleset');
+		var rulesTouched = setsChanged || changed.some(function(k) { return k === 'rule' || k === 'rules'; });
 		if (btn) btn.disabled = true;
 		return this.commit(false).then(function(ok) {
 			if (!ok) return null;
 			self.snap = JSON.stringify(uci.get(CONF, 'main') || {});
+			self.snapSets = self.setsKey();
+			if (rulesTouched) return ctl([ 'ruleset-prune' ]).then(function() { return ctl([ 'ruleset-update' ]); }).then(function() {
+				if (self.refs.rulesPaint) setTimeout(function() { self.loadRulesState().then(self.refs.rulesPaint); }, 5000);
+				return ctlJSON([ 'status' ]);
+			});
 			return ctlJSON([ 'status' ]);
 		}).then(function(st) {
 			if (st === null) return;
@@ -1999,6 +2026,7 @@ return view.extend({
 		if (sub === 'about') return this.renderAbout();
 		if (sub === 'telegram') return this.renderTelegram();
 		if (sub === 'schedule') return this.renderSchedule();
+		if (sub === 'rules') return this.renderRules();
 		if (sub === 'changeip') return [ this.renderChangeIP(), foot ];
 		if (sub === 'look') {
 			var cur = g('banner', 'tomato');
@@ -2062,10 +2090,6 @@ return view.extend({
 				var lines = ev.target.value.split('\n').map(function(l) { return l.split('#')[0].trim(); }).filter(function(l) { return l; });
 				uci.set(CONF, 'main', 'bypass', lines.length ? lines : null);
 			} }, (uci.get(CONF, 'main', 'bypass') || []).join('\n'));
-			var dd = E('textarea', { 'class': 'cbi-input-textarea tt-log', 'rows': '4', 'spellcheck': 'false', 'placeholder': 'klikbca.com\nbri.co.id', 'input': function(ev) {
-				var lines = ev.target.value.split('\n').map(function(l) { return l.split('#')[0].trim().toLowerCase(); }).filter(function(l) { return l; });
-				uci.set(CONF, 'main', 'direct_domain', lines.length ? lines : null);
-			} }, (uci.get(CONF, 'main', 'direct_domain') || []).join('\n'));
 			return [ section('Network', [
 				row('Traffic mode', sel('net_mode', 'tun', [ [ 'tun', 'TUN (recommended) · TCP + UDP' ], [ 'redirect', 'TCP redirect (nftables / iptables)' ], [ 'socks', 'SOCKS5 only (for OpenClash / PassWall)' ] ]),
 					'TUN: whole LAN. SOCKS5: no routing changes.'),
@@ -2076,11 +2100,9 @@ return view.extend({
 				row('DNS server', txt('dns_server', '1.1.1.1'), 'Asked from the server side.'),
 				row('Manage dnsmasq', flag('manage_dnsmasq', '1'), 'Restored on Stop.'),
 				row('Router traffic through the tunnel', flag('router_self', '1'), 'Speedtest, opkg and curl on the router use the tunnel too. DNS, NTP, ping and Tomato Tunnel itself stay direct.'),
-				row('Indonesian IPs go direct', flag('bypass_id', '0'), 'Local sites and games skip the tunnel.'),
 				row('Direct IPs / devices', bypass, 'One IP, CIDR or device per line skips the tunnel.'),
-				row('Direct domains', dd, 'One per line, subdomains included. For banks and games that block VPN.'),
 				row('Tailscale', sel('tailscale', 'auto', [ [ 'auto', 'Through the tunnel (auto)' ], [ '0', 'Off · direct' ] ]), 'TUN only. Login, relays and exit node use the tunnel.'),
-				row('Block ads (Xray)', flag('block_ads', '0'), 'Built-in ad list. Xray only; may break some apps.'),
+				row('Direct sites, Indonesian IPs, ad blocking', E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); self.sub = 'rules'; self.show('settings'); } }, 'Moved to Settings › Rules'), 'Your old settings were copied there on update.'),
 				row('SSH compatibility', sel('ssh_compat', 'auto', [ [ 'auto', 'Auto (recommended)' ], [ 'legacy', 'Legacy (old Dropbear first)' ], [ 'modern', 'Modern only' ] ]),
 					'Old Dropbear is handled automatically.')
 			], 'How the LAN uses the tunnel.'), foot ];
@@ -2321,7 +2343,7 @@ return view.extend({
 				iface: 'ifdown/ifup the WAN. Most RNDIS/QMI modems.',
 				at: 'AT commands: radio off, then on.',
 				mm: 'mmcli off/on. Needs modemmanager.',
-				hilink: 'Data off/on via the modem web API.',
+				hilink: 'Network scan via the modem web API: the modem leaves the network and joins again.',
 				adb: 'Phone airplane mode via adb (USB debugging).'
 			};
 			var rows = [ row('Name', txt('name', m.name())), row('Method', select(method, M, function(v) {
@@ -2369,7 +2391,7 @@ return view.extend({
 					button('Detect', 'neutral', function(ev) { self.detectIP(ev.currentTarget, function() { det = self.ipDetect || {}; paint(); }); }) ]), det.adb_error || null));
 				rows.push(row('Interface', ifSel, 'Router interface of the phone.'));
 			}
-			rows.push(row('Wait in between (seconds)', txt('ip_wait', '5', { 'inputmode': 'numeric' }), 'Off time, then up to 60 s for the new IP.'));
+			if (method !== 'hilink') rows.push(row('Wait in between (seconds)', txt('ip_wait', '5', { 'inputmode': 'numeric' }), 'Off time, then up to 60 s for the new IP.'));
 			rows.push(row('Every (hours)', txt('ip_every_h', '0', { 'inputmode': 'numeric' }), '0 = off.'));
 			rows.push(row('Max tries', txt('ip_max_tries', '5', { 'inputmode': 'numeric' }), 'Tries to get an IP in the ranges below.'));
 
@@ -2435,6 +2457,417 @@ return view.extend({
 		}).catch(function(e) {
 			if (e && e.message) ui.addNotification(null, E('p', 'Banner: ' + e.message), 'warning');
 		});
+	},
+
+	rulesList: function() {
+		var v = uci.get(CONF, 'main', 'rule');
+		return Array.isArray(v) ? v.slice() : (v ? [ v ] : []);
+	},
+
+	setRules: function(a) { uci.set(CONF, 'main', 'rule', a.length ? a : null); },
+
+	ruleSetName: function(id) {
+		if (id === 'builtin_ads') return 'Built-in ads';
+		var n = uci.get(CONF, id, 'name');
+		return n || id;
+	},
+
+	renderRules: function() {
+		var self = this, g = function(o, d) { return self.get(o, d); };
+		var listBox = E('div'), setBox = E('div'), chkOut = E('div'), memNote = E('div', { 'class': 'tt-note' });
+		var paint = function() { self.paintRuleList(listBox); self.paintRuleSets(setBox); self.paintRuleMem(memNote); };
+		this.refs.rulesPaint = paint;
+		this.loadRulesState().then(paint);
+		paint();
+		var chkIn = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': 'e.g. ads.doubleclick.net or 1.2.3.4', 'aria-label': 'Site or IP to check', 'spellcheck': 'false',
+			'keydown': function(ev) { if (ev.key === 'Enter') { ev.preventDefault(); check(); } } });
+		var check = function() {
+			var v = chkIn.value.trim();
+			if (!v) return;
+			chkOut.innerHTML = '';
+			chkOut.appendChild(E('em', { 'class': 'tt-muted' }, 'Checking…'));
+			ctlJSON([ 'rules-check', v ]).then(function(r) {
+				chkOut.innerHTML = '';
+				if (!r || r.error) { chkOut.appendChild(E('div', { 'class': 'tt-bad' }, (r && r.error) || 'No answer')); return; }
+				var rows = [ E('div', { 'class': 'tt-drow' }, [ E('span', {}, r.site), E('span', {}, self.ruleBadge(r.action)) ]) ];
+				rows.push(E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Caught by'), E('span', {}, !r.on ? 'Rules are off' : (r.index < 0 ? 'Nothing matched (“When nothing matches”)' : r.rule + ' · ' + r.detail)) ]));
+				if (r.also && r.also.length) rows.push(E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Also matches'), E('span', {}, r.also.join(' · ')) ]));
+				chkOut.appendChild(E('div', { 'class': 'tt-box tt-rchk' }, rows));
+			});
+		};
+		return [
+			section('Rules', [
+				row('Use rules', checkbox(g('rules', '0') === '1', function(v) { self.set('rules', v ? '1' : '0'); }), 'Off: everything goes through the tunnel.'),
+				row('When nothing matches', select(g('rules_default', 'tunnel'), [ [ 'tunnel', 'Tunnel' ], [ 'direct', 'Direct' ], [ 'block', 'Block' ] ], function(v) { self.set('rules_default', v); })),
+				row('Blocked sites', select(g('rules_block', 'dns'), [ [ 'dns', 'Answer DNS with 0.0.0.0 (recommended)' ], [ 'conn', 'Drop the connection only' ] ], function(v) { self.set('rules_block', v); }),
+					'DNS answer: ads never load and never use the tunnel. Needs DNS through the tunnel.'),
+				E('div', { 'class': 'tt-sechead tt-rhead' }, [ E('h3', {}, 'Rule list'),
+					button('Add rule', 'add', function() { self.ruleDialog(-1, paint); }),
+					button('Import Clash rules…', 'neutral', function() { self.importClashDialog(paint); }) ]),
+				E('div', { 'class': 'tt-rdesc' }, 'Checked from the top. The first match wins. Works in every mode. Rule-set entries come from their link or file: edit the list there, then press Update all.'),
+				listBox
+			]),
+			section('Rule-sets', [
+				E('div', { 'class': 'tt-sechead tt-rhead' }, [ E('h3', {}, [ 'Lists from a link or file' ]),
+					button('Add rule-set', 'add', function() { self.ruleSetDialog(null, paint); }),
+					button('Update all', 'action', function(ev) { self.updateRuleSets(ev.currentTarget, paint); }) ]),
+				setBox,
+				row('Update every', select(g('ruleset_every', '24'), [ [ '24', '24 hours' ], [ '12', '12 hours' ], [ '72', '3 days' ], [ '168', '7 days' ], [ '0', 'Only when I press Update all' ] ], function(v) { self.set('ruleset_every', v); }),
+					'Lists stay on the router, so rules keep working when a link is down.'),
+				memNote
+			]),
+			section('Check a site', [
+				E('div', { 'class': 'tt-inline tt-rchkin' }, [ chkIn, button('Check', 'action', check) ]),
+				chkOut,
+				E('div', { 'class': 'tt-note' }, 'Uses the saved rules. Press Save & Apply first after a change.')
+			], 'Which rule would catch it?'),
+			E('div', { 'class': 'cbi-page-actions tt-pgact' }, [
+				button('Save & Apply', 'apply', function(ev) { self.applySettings(ev.currentTarget); }), ' ',
+				button('Reset', 'reset', function() { uci.unload(CONF); uci.load(CONF).then(function() { self.show('settings'); }); })
+			])
+		];
+	},
+
+	loadRulesState: function() {
+		var self = this;
+		return ctlJSON([ 'rules-state' ]).then(function(s) { self.rulesSt = s || {}; return self.rulesSt; });
+	},
+
+	ruleBadge: function(a) {
+		a = String(a || 'Tunnel');
+		var k = /^dir/i.test(a) ? 'd' : (/^(blo|rej)/i.test(a) ? 'b' : 't');
+		return E('span', { 'class': 'tt-rk tt-rk-' + k }, k === 'd' ? 'Direct' : (k === 'b' ? 'Block' : 'Tunnel'));
+	},
+
+	ruleParts: function(line) {
+		var f = String(line || '').split(',');
+		var t = (f[0] || '').trim().toUpperCase(), v = (f[1] || '').trim(), a = (f[2] || '').trim();
+		a = /^dir/i.test(a) ? 'Direct' : (/^(blo|rej)/i.test(a) ? 'Block' : 'Tunnel');
+		return { t: t, v: v, a: a };
+	},
+
+	ruleKey: function(p) {
+		var v = p.v;
+		if (/^DOMAIN/.test(p.t)) v = v.toLowerCase().replace(/^\*?\./, '').replace(/\.$/, '');
+		if (p.t === 'GEOIP') v = v.toUpperCase();
+		if (/^IP-CIDR/.test(p.t) && v.indexOf('/') < 0) v += (v.indexOf(':') >= 0 ? '/128' : '/32');
+		return p.t + ',' + v + ',' + p.a;
+	},
+
+	ruleText: function(p) {
+		if (p.t === 'RULE-SET') return E('span', {}, [ this.ruleSetName(p.v), ' ', E('span', { 'class': 'tt-muted' }, this.ruleSetCount(p.v)) ]);
+		if (p.t === 'GEOIP' && p.v.toUpperCase() === 'ID') return E('span', { 'class': 'tt-mono' }, [ 'ID ', E('span', { 'class': 'tt-muted' }, '(Indonesian IPs)') ]);
+		return E('span', { 'class': 'tt-mono' }, p.v);
+	},
+
+	ruleSetCount: function(id) {
+		if (id === 'builtin_ads') return '(35 sites)';
+		var m = ((this.rulesSt || {}).sets || {})[id];
+		return m && m.total ? '(' + m.total.toLocaleString() + ')' : '(not downloaded yet)';
+	},
+
+	paintRuleList: function(box) {
+		var self = this, rs = this.rulesList(), st = this.rulesSt || {}, hits = st.hits || [], keys = (st.rules || []);
+		box.innerHTML = '';
+		var head = E('div', { 'class': 'tt-rrow tt-rh' }, [ E('span', {}, '#'), E('span', {}, 'Type'), E('span', {}, 'Match'), E('span', {}, 'Action'), E('span', {}, 'Hits'), E('span', {}) ]);
+		var list = E('div', { 'class': 'tt-rlist' }, [ head ]);
+		var hitOf = function(p) { var i = keys.indexOf(self.ruleKey(p)); return i >= 0 && hits[i] != null ? hits[i].toLocaleString() : '—'; };
+		var ico = function(label, txt, dis, fn) { var b = button(txt, 'neutral', fn); b.classList.add('tt-ric'); b.setAttribute('aria-label', label); b.title = label; if (dis) b.disabled = true; return b; };
+		if (!rs.length) list.appendChild(E('div', { 'class': 'tt-rrow tt-rempty' }, E('em', { 'class': 'tt-muted' }, 'No rules yet. Press Add rule or Import Clash rules.')));
+		rs.forEach(function(line, i) {
+			var p = self.ruleParts(line);
+			list.appendChild(E('div', { 'class': 'tt-rrow' }, [
+				E('span', { 'class': 'tt-mono tt-rn' }, String(i + 1)),
+				E('span', { 'class': 'tt-rt' }, p.t),
+				E('span', { 'class': 'tt-rv' }, self.ruleText(p)),
+				E('span', { 'class': 'tt-ra' }, self.ruleBadge(p.a)),
+				E('span', { 'class': 'tt-mono tt-rhit' }, hitOf(p)),
+				E('span', { 'class': 'tt-rb' }, [
+					ico('Move up', '↑', i === 0, function() { var a = self.rulesList(); var x = a.splice(i, 1)[0]; a.splice(i - 1, 0, x); self.setRules(a); self.paintRuleList(box); }),
+					ico('Move down', '↓', i === rs.length - 1, function() { var a = self.rulesList(); var x = a.splice(i, 1)[0]; a.splice(i + 1, 0, x); self.setRules(a); self.paintRuleList(box); }),
+					button('Edit', 'edit', function() { self.ruleDialog(i, function() { self.paintRuleList(box); }); }),
+					button('Delete', 'remove', function() { var a = self.rulesList(); a.splice(i, 1); self.setRules(a); self.paintRuleList(box); })
+				])
+			]));
+		});
+		var defA = this.get('rules_default', 'tunnel');
+		list.appendChild(E('div', { 'class': 'tt-rrow tt-rdef' }, [
+			E('span', { 'class': 'tt-mono tt-muted tt-rn' }, '—'), E('span', { 'class': 'tt-rt' }, 'MATCH'), E('span', { 'class': 'tt-rv tt-muted' }, 'everything else'),
+			E('span', { 'class': 'tt-ra' }, self.ruleBadge(defA)), E('span', { 'class': 'tt-mono tt-rhit' }, hits.length && keys.length === hits.length - 1 ? hits[hits.length - 1].toLocaleString() : '—'),
+			E('span', { 'class': 'tt-rb tt-muted' }, 'set above')
+		]));
+		box.appendChild(list);
+		if (st.skipped && st.skipped.length) box.appendChild(E('div', { 'class': 'tt-note tt-bad' }, 'Skipped: ' + st.skipped.join(' · ')));
+	},
+
+	paintRuleSets: function(box) {
+		var self = this, metas = (this.rulesSt || {}).sets || {};
+		box.innerHTML = '';
+		var sets = uci.sections(CONF, 'ruleset');
+		if (!sets.length) { box.appendChild(E('em', { 'class': 'tt-muted' }, 'No rule-sets. Add a link to an ad list or a Clash rule-provider file.')); return; }
+		var list = E('div', { 'class': 'tt-rlist tt-slist' }, [ E('div', { 'class': 'tt-rrow tt-srow tt-rh' }, [ E('span', {}, 'Name'), E('span', {}, 'Source'), E('span', {}, 'Entries'), E('span', {}, 'Updated'), E('span', {}) ]) ]);
+		var used = {};
+		this.rulesList().forEach(function(l) { var p = self.ruleParts(l); if (p.t === 'RULE-SET') used[p.v] = true; });
+		sets.forEach(function(s) {
+			var id = s['.name'], m = metas[id] || {};
+			var upd = m.updated ? self.ago(m.updated) : 'never';
+			var state = m.error ? E('span', {}, [ E('span', { 'class': 'tt-bad' }, '✗ '), m.error, m.updated ? ' · using the copy from ' + upd : '' ])
+				: (m.updated ? E('span', {}, [ E('span', { 'class': 'tt-ok' }, '✓ '), upd ]) : E('span', { 'class': 'tt-muted' }, 'not downloaded yet'));
+			list.appendChild(E('div', { 'class': 'tt-rrow tt-srow' }, [
+				E('span', { 'class': 'tt-sn' }, [ E('strong', {}, s.name || id), used[id] ? '' : E('div', { 'class': 'tt-ss' }, 'not used by any rule') ]),
+				E('span', { 'class': 'tt-mono tt-su', 'title': s.url || '' }, (s.url || '').replace(/^(https?|file):\/\//, '')),
+				E('span', { 'class': 'tt-mono tt-se' }, m.total ? m.total.toLocaleString() : '—'),
+				E('span', { 'class': 'tt-st' }, state),
+				E('span', { 'class': 'tt-rb' }, [
+					button('Edit', 'edit', function() { self.ruleSetDialog(id, self.refs.rulesPaint); }),
+					button('Delete', 'remove', function() {
+						var a = self.rulesList().filter(function(l) { var p = self.ruleParts(l); return !(p.t === 'RULE-SET' && p.v === id); });
+						self.setRules(a);
+						uci.remove(CONF, id);
+						self.refs.rulesPaint();
+					})
+				])
+			]));
+		});
+		box.appendChild(list);
+	},
+
+	paintRuleMem: function(el) {
+		var st = this.rulesSt || {}, n = st.entries || 0;
+		el.textContent = n ? 'In memory: ' + n.toLocaleString() + ' entries · about ' + Math.max(1, Math.round(n * 90 / 1048576)) + ' MB RAM.' : '';
+	},
+
+	ago: function(ts) {
+		var s = Math.max(0, Date.now() / 1000 - ts);
+		if (s < 90) return 'just now';
+		if (s < 5400) return Math.round(s / 60) + ' min ago';
+		if (s < 129600) return Math.round(s / 3600) + ' h ago';
+		return Math.round(s / 86400) + ' days ago';
+	},
+
+	updateRuleSets: function(btn, paint) {
+		var self = this;
+		if (btn) btn.disabled = true;
+		var before = JSON.stringify((this.rulesSt || {}).sets || {});
+		ctl([ 'ruleset-update' ]).then(function() {
+			ui.addNotification(null, E('p', 'Downloading rule-sets…'), 'info');
+			var n = 0;
+			var tick = function() {
+				self.loadRulesState().then(function(s) {
+					paint();
+					n++;
+					if (JSON.stringify(s.sets || {}) === before && n < 30) setTimeout(tick, 3000);
+					else if (btn) btn.disabled = false;
+				});
+			};
+			setTimeout(tick, 3000);
+		});
+	},
+
+	ruleDialog: function(idx, done) {
+		var self = this, rs = this.rulesList(), cur = idx >= 0 ? this.ruleParts(rs[idx]) : { t: 'DOMAIN-SUFFIX', v: '', a: 'Direct' };
+		var TYPES = [ [ 'DOMAIN-SUFFIX', 'Site ends with (DOMAIN-SUFFIX)' ], [ 'DOMAIN', 'Exact site (DOMAIN)' ], [ 'DOMAIN-KEYWORD', 'Site contains (DOMAIN-KEYWORD)' ],
+			[ 'IP-CIDR', 'IP / CIDR (IP-CIDR)' ], [ 'GEOIP', 'Indonesian IPs (GEOIP,ID)' ], [ 'DST-PORT', 'Port (DST-PORT)' ], [ 'RULE-SET', 'Rule-set (RULE-SET)' ] ];
+		var HINT = { 'DOMAIN-SUFFIX': 'Subdomains count: shopee.co.id also catches api.shopee.co.id.', 'DOMAIN': 'Only this exact name.', 'DOMAIN-KEYWORD': 'Any site with this word in its name.',
+			'IP-CIDR': 'One IP or CIDR, e.g. 1.2.3.4 or 10.0.0.0/8.', 'GEOIP': 'All Indonesian IP ranges.', 'DST-PORT': 'One port or a range, e.g. 5000-5100.', 'RULE-SET': 'A list from Rule-sets below.' };
+		var type = cur.t, act = cur.a;
+		var multi = idx < 0;
+		var valWrap = E('div'), hint = E('div', { 'class': 'tt-mfh' }), preview = E('div', { 'class': 'tt-note' }), err = E('div', { 'class': 'tt-bad' });
+		var val = null;
+		var setOpts = function() { return [ [ 'builtin_ads', 'Built-in ads (35 sites)' ] ].concat(uci.sections(CONF, 'ruleset').map(function(s) { return [ s['.name'], s.name || s['.name'] ]; })); };
+		var paintHint = function() {
+			hint.innerHTML = '';
+			if (type !== 'RULE-SET') { hint.textContent = HINT[type] + (multi && type !== 'GEOIP' ? ' One per line.' : ''); return; }
+			var id = val.value;
+			if (id === 'builtin_ads') { hint.textContent = 'Built into Tomato Tunnel, so it cannot be edited. To let a site through, add a Direct or Tunnel rule above this one.'; return; }
+			var src = uci.get(CONF, id, 'url') || '';
+			if (isLocalLink(src)) hint.appendChild(E('span', {}, [ 'Entries come from the file ', E('code', {}, src.replace(/^file:\/\//, '')), ' on the router. Edit that file, then press Update all under Rule-sets.' ]));
+			else hint.appendChild(E('span', {}, [ 'Entries come from ', E('code', {}, src || '—'), '. To change them, edit the list at that link, then press Update all under Rule-sets. Copy on the router: ',
+				E('code', {}, '/etc/tomato-tunnel/rulesets/' + id + '.list'), ' (replaced on every update).' ]));
+		};
+		var paintVal = function() {
+			valWrap.innerHTML = '';
+			if (type === 'RULE-SET') val = select(cur.t === 'RULE-SET' ? cur.v : 'builtin_ads', setOpts(), function() { paintHint(); upd(); });
+			else if (type === 'GEOIP') val = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'value': 'ID', 'readonly': '' });
+			else if (multi) val = E('textarea', { 'class': 'cbi-input-textarea tt-log', 'rows': '4', 'spellcheck': 'false', 'style': 'min-height:6em', 'placeholder': type === 'IP-CIDR' ? '10.0.0.0/8' : (type === 'DST-PORT' ? '5000-5100' : 'shopee.co.id\ntokopedia.com'), 'input': function() { upd(); } }, cur.t === type ? cur.v : '');
+			else val = E('input', { 'class': 'cbi-input-text tt-mono', 'type': 'text', 'value': cur.t === type ? cur.v : '', 'spellcheck': 'false', 'input': function() { upd(); } });
+			valWrap.appendChild(val);
+			paintHint();
+			upd();
+		};
+		var values = function() {
+			if (type === 'GEOIP') return [ 'ID' ];
+			if (type === 'RULE-SET') return [ val.value ];
+			return String(val.value || '').split('\n').map(function(x) { return x.split('#')[0].trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); }).filter(function(x) { return x; });
+		};
+		var bad = function(v) {
+			if (/^DOMAIN/.test(type)) return !/^[*.+]*[a-z0-9_-]+([.][a-z0-9_-]+)*$/i.test(v) || (type !== 'DOMAIN-KEYWORD' && v.replace(/^[*.+]+/, '').indexOf('.') < 0);
+			if (type === 'IP-CIDR') return !/^[0-9a-f:.]+(\/\d{1,3})?$/i.test(v);
+			if (type === 'DST-PORT') { var m = /^(\d+)(-(\d+))?$/.exec(v); return !m || +m[1] < 1 || +m[1] > 65535 || (m[3] && (+m[3] < +m[1] || +m[3] > 65535)); }
+			return false;
+		};
+		var lines = function() {
+			return values().map(function(v) {
+				var t = type;
+				if (t === 'IP-CIDR' && v.indexOf(':') >= 0) t = 'IP-CIDR6';
+				if (/^DOMAIN/.test(t)) v = v.toLowerCase().replace(/^[*.+]+/, '');
+				return t + ',' + v + ',' + act;
+			});
+		};
+		var addBtn = button(multi ? 'Add' : 'Save', 'positive', function() {
+			var vs = values(), wrong = vs.filter(bad);
+			if (!vs.length) { err.textContent = 'Fill in at least one value.'; return; }
+			if (wrong.length) { err.textContent = 'Not valid: ' + wrong.join(', '); return; }
+			var a = self.rulesList(), ls = lines();
+			if (idx >= 0) a.splice(idx, 1, ls[0]);
+			else if (pos.value === 'top') a = ls.concat(a);
+			else a = a.concat(ls);
+			self.setRules(a);
+			if (self.get('rules', '0') !== '1') self.set('rules', '1');
+			ui.hideModal();
+			done();
+			self.show('settings');
+		});
+		var upd = function() {
+			err.textContent = '';
+			var n = values().length;
+			if (multi) addBtn.textContent = n > 1 ? 'Add ' + n + ' rules' : 'Add rule';
+			var ls = n ? lines() : [];
+			preview.textContent = ls.length ? (ls.length > 1 ? 'Adds ' + ls[0] + ' and ' + (ls.length - 1) + ' more.' : ls[0]) : '';
+		};
+		var actSel = select(act, [ [ 'Tunnel', 'Tunnel: through the VPN account' ], [ 'Direct', 'Direct: skip the tunnel' ], [ 'Block', 'Block: not allowed to load' ] ], function(v) { act = v; upd(); });
+		var pos = select('bottom', [ [ 'bottom', 'Bottom of the list' ], [ 'top', 'Top of the list (checked first)' ] ], function() {});
+		var typeSel = select(type, TYPES, function(v) { type = v; paintVal(); });
+		ui.showModal(idx >= 0 ? 'Edit rule' : 'Add rule', [
+			mfield('Type', typeSel),
+			mfield(multi ? 'Values' : 'Value', valWrap, hint),
+			mfield('Action', actSel),
+			multi ? mfield('Position', pos) : '',
+			preview, err,
+			mfoot([ E('button', { 'class': 'btn cbi-button', 'click': ui.hideModal }, 'Cancel'), addBtn ])
+		]);
+		paintVal();
+	},
+
+	ruleSetDialog: function(id, done) {
+		var self = this, s = id ? (uci.get(CONF, id) || {}) : {};
+		var name = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'value': s.name || '', 'placeholder': 'Ads' });
+		var url = E('input', { 'class': 'cbi-input-text tt-mono', 'type': 'text', 'value': s.url || '', 'spellcheck': 'false', 'placeholder': 'https://…/list.txt' });
+		var use = select('Block', [ [ 'Block', 'New rule: Block' ], [ 'Direct', 'New rule: Direct' ], [ 'Tunnel', 'New rule: Tunnel' ], [ '', 'Only save the list' ] ], function() {});
+		var out = E('div'), err = E('div', { 'class': 'tt-bad' });
+		var test = button('Test link', 'action', function(ev) {
+			var b = ev.currentTarget, u = url.value.trim();
+			if (!LINK_RE.test(u)) { err.textContent = LINK_ERR; return; }
+			err.textContent = ''; b.disabled = true;
+			out.innerHTML = ''; out.appendChild(E('em', { 'class': 'tt-muted' }, 'Downloading…'));
+			ctlJSON([ 'ruleset-test', u ]).then(function(r) {
+				b.disabled = false; out.innerHTML = '';
+				if (!r || r.error) { out.appendChild(E('div', { 'class': 'tt-bad' }, '✗ ' + ((r && r.error) || 'no answer'))); return; }
+				var t = r.stats || {};
+				out.appendChild(E('div', { 'class': 'tt-box tt-rchk' }, [
+					E('div', { 'class': 'tt-drow' }, [ E('span', {}, [ E('span', { 'class': 'tt-ok' }, '✓ '), 'Downloaded' ]), E('span', { 'class': 'tt-mono' }, (t.bytes / 1048576).toFixed(1) + ' MB') ]),
+					E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Format found'), E('span', {}, t.format || '?') ]),
+					E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Entries'), E('span', { 'class': 'tt-mono' }, (t.total || 0).toLocaleString()) ]),
+					E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Skipped lines'), E('span', { 'class': 'tt-mono' }, String(t.skipped || 0)) ]),
+					E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Extra RAM'), E('span', { 'class': 'tt-mono' }, '≈ ' + Math.max(1, Math.round((t.memory_kb || 0) / 1024)) + ' MB') ])
+				]));
+			});
+		});
+		ui.showModal(id ? 'Edit rule-set' : 'Add rule-set', [
+			mfield('Name', name),
+			mfield('Link or file', url, 'A link, or a file on the router such as /etc/tomato-tunnel/lists/ads.txt. Domain list, hosts file, adblock ||site^, Clash YAML or Clash list. Max 500,000 entries.'),
+			id ? E('div', { 'class': 'tt-mfh tt-mpath' }, [ 'Downloaded copy on the router: ', E('code', {}, '/etc/tomato-tunnel/rulesets/' + id + '.list'), isLocalLink(s.url) ? '. To change the entries, edit the file above on the router, then press Update all.' : '. It is replaced on every update, so change the list at the link above, then press Update all.' ]) : '',
+			id ? '' : mfield('Use it as', use),
+			out, err,
+			mfoot([ E('button', { 'class': 'btn cbi-button', 'click': ui.hideModal }, 'Cancel'), test,
+				button('Save', 'positive', function() {
+					var n = name.value.trim(), u = url.value.trim();
+					if (!n) { err.textContent = 'Give it a name.'; return; }
+					if (!LINK_RE.test(u)) { err.textContent = LINK_ERR; return; }
+					var sid = id;
+					if (!sid) {
+						var base = 'rs_' + (n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'list'), k = base, i = 2;
+						while (uci.get(CONF, k)) k = base + '_' + (i++);
+						sid = uci.add(CONF, 'ruleset', k);
+						if (use.value) {
+							var a = self.rulesList();
+							a.push('RULE-SET,' + sid + ',' + use.value);
+							self.setRules(a);
+							if (self.get('rules', '0') !== '1') self.set('rules', '1');
+						}
+					}
+					uci.set(CONF, sid, 'name', n);
+					uci.set(CONF, sid, 'url', u);
+					ui.hideModal();
+					ui.addNotification(null, E('p', 'Press Save & Apply. The list is downloaded right after.'), 'info');
+					done();
+				}) ])
+		]);
+	},
+
+	importClashDialog: function(done) {
+		var self = this;
+		var SUP = { 'DOMAIN': 1, 'DOMAIN-SUFFIX': 1, 'DOMAIN-KEYWORD': 1, 'IP-CIDR': 1, 'IP-CIDR6': 1, 'GEOIP': 1, 'DST-PORT': 1, 'RULE-SET': 1 };
+		var ta = E('textarea', { 'class': 'cbi-input-textarea tt-log', 'rows': '8', 'spellcheck': 'false', 'style': 'min-height:10em', 'aria-label': 'Clash rules',
+			'placeholder': 'rules:\n  - DOMAIN-SUFFIX,klikbca.com,DIRECT\n  - DOMAIN-KEYWORD,ads,REJECT\n  - MATCH,Proxy', 'input': function() { parse(); } });
+		var groupsBox = E('div'), sumBox = E('div'), map = {}, parsed = null;
+		var guess = function(gname) { return /direct|lokal|local|bypass|langsung/i.test(gname) ? 'Direct' : (/reject|block|ads|iklan|adblock|blok/i.test(gname) ? 'Block' : 'Tunnel'); };
+		var findSet = function(v) {
+			var lv = v.toLowerCase(), hit = null;
+			uci.sections(CONF, 'ruleset').forEach(function(s) { if (s['.name'].toLowerCase() === lv || (s.name || '').toLowerCase() === lv) hit = s['.name']; });
+			return hit;
+		};
+		var parse = function() {
+			var out = { rules: [], match: null, skipped: [], sets: [] }, groups = {};
+			ta.value.split('\n').forEach(function(l) {
+				l = l.trim().replace(/^-\s*/, '').replace(/^['"]|['"]$/g, '').trim();
+				if (!l || l[0] === '#' || /^[a-z-]+:\s*$/i.test(l)) return;
+				var f = l.split(',').map(function(x) { return x.trim(); }), t = (f[0] || '').toUpperCase();
+				if (t === 'MATCH' || t === 'FINAL') { if (f[1]) { out.match = f[1]; groups[f[1]] = 1; } return; }
+				if (!SUP[t] || f.length < 3) { out.skipped.push(l); return; }
+				if (t === 'GEOIP' && f[1].toUpperCase() !== 'ID') { out.skipped.push(l); return; }
+				if (t === 'RULE-SET') { var sid = findSet(f[1]); if (!sid) { out.sets.push(f[1]); return; } f[1] = sid; }
+				groups[f[2]] = 1;
+				out.rules.push({ t: t, v: f[1], g: f[2] });
+			});
+			parsed = out;
+			groupsBox.innerHTML = '';
+			Object.keys(groups).forEach(function(gname) {
+				if (!map[gname]) map[gname] = guess(gname);
+				groupsBox.appendChild(E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-mono' }, gname),
+					E('span', {}, select(map[gname], [ [ 'Tunnel', 'Tunnel' ], [ 'Direct', 'Direct' ], [ 'Block', 'Block' ] ], function(v) { map[gname] = v; summary(); })) ]));
+			});
+			if (Object.keys(groups).length) groupsBox.insertBefore(E('div', { 'class': 'tt-mfl' }, 'Groups found'), groupsBox.firstChild);
+			summary();
+		};
+		var summary = function() {
+			sumBox.innerHTML = '';
+			if (!parsed || (!parsed.rules.length && !parsed.match && !parsed.skipped.length)) return;
+			var kids = [ E('div', {}, [ E('span', { 'class': 'tt-ok' }, '✓ '), parsed.rules.length + ' rules ready' + (parsed.match ? ' · MATCH sets “When nothing matches” to ' + map[parsed.match] : '') ]) ];
+			if (parsed.sets.length) kids.push(E('div', {}, [ E('span', { 'class': 'tt-busy' }, '! '), 'RULE-SET ' + parsed.sets.join(', ') + ': add it under Rule-sets first, skipped for now' ]));
+			if (parsed.skipped.length) kids.push(E('div', {}, [ E('span', { 'class': 'tt-bad' }, '✗ '), parsed.skipped.length + ' skipped (not usable on a router): ' + parsed.skipped.slice(0, 3).join(' · ') + (parsed.skipped.length > 3 ? ' …' : '') ]));
+			sumBox.appendChild(E('div', { 'class': 'tt-box tt-rchk' }, kids));
+			impBtn.textContent = 'Import ' + parsed.rules.length + ' rules';
+		};
+		var place = select('after', [ [ 'after', 'After my rules' ], [ 'before', 'Before my rules' ], [ 'replace', 'Replace all my rules' ] ], function() {});
+		var impBtn = button('Import', 'positive', function() {
+			if (!parsed || (!parsed.rules.length && !parsed.match)) return;
+			var ls = parsed.rules.map(function(r) { return r.t + ',' + r.v + ',' + map[r.g]; });
+			var a = self.rulesList();
+			a = place.value === 'replace' ? ls : (place.value === 'before' ? ls.concat(a) : a.concat(ls));
+			self.setRules(a);
+			if (parsed.match) self.set('rules_default', map[parsed.match].toLowerCase());
+			self.set('rules', '1');
+			ui.hideModal();
+			done();
+			self.show('settings');
+		});
+		ui.showModal('Import Clash rules', [
+			E('div', { 'class': 'tt-mfh tt-mintro' }, 'Paste the rules: part of an OpenClash / Clash config. Each proxy group becomes Tunnel, Direct or Block.'),
+			ta, groupsBox, sumBox,
+			mfield('Put them', place),
+			mfoot([ E('button', { 'class': 'btn cbi-button', 'click': ui.hideModal }, 'Cancel'), impBtn ])
+		]);
 	},
 
 	renderSchedule: function() {
@@ -2512,9 +2945,14 @@ return view.extend({
 		var r = this.refs, c = this.conns || {}, list = c.conns || [];
 		if (!r.cBody) return;
 		var q = (r.cFilter.value || '').trim().toLowerCase();
+		var withRule = list.some(function(x) { return x.act || x.rule; });
+		var actOf = function(x) { return x.act === 'Block' ? 'Blocked' : (x.act || ''); };
+		if (!withRule) this.cAct = '';
+		var fa = this.cAct || '';
 		var rows = list.filter(function(x) {
+			if (fa && actOf(x) !== fa) return false;
 			if (!q) return true;
-			return [ x.host, x.dst, x.account, (x.devices || []).join(' ') ].join(' ').toLowerCase().indexOf(q) >= 0;
+			return [ x.host, x.dst, x.account, x.rule, (x.devices || []).join(' ') ].join(' ').toLowerCase().indexOf(q) >= 0;
 		});
 		var per = {};
 		list.forEach(function(x) { per[x.account || '—'] = (per[x.account || '—'] || 0) + 1; });
@@ -2527,24 +2965,40 @@ return view.extend({
 				'title': val ? (on ? 'Show every connection' : 'Only ' + val) : 'Show every connection',
 				'click': function() { r.cFilter.value = on ? '' : val; self.paintConns(); } }, [ E('span', {}, label), E('strong', {}, String(n)) ]);
 		};
-		r.cSum.appendChild(chip('All', list.length, ''));
-		Object.keys(per).sort().forEach(function(k) { r.cSum.appendChild(chip(k, per[k], k === '—' ? '' : k)); });
+		if (withRule) {
+			var achip = function(label, n, val) {
+				var on = val === fa;
+				return E('button', { 'type': 'button', 'class': 'tt-cchip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false',
+					'title': val ? (on ? 'Show every connection' : 'Only ' + val) : 'Show every connection',
+					'click': function() { self.cAct = on ? '' : val; self.paintConns(); } }, [ E('span', {}, label), E('strong', {}, String(n)) ]);
+			};
+			var pa = { Tunnel: 0, Direct: 0, Blocked: 0 };
+			list.forEach(function(x) { var k = actOf(x); if (k in pa) pa[k]++; });
+			r.cSum.appendChild(achip('All', list.length, ''));
+			[ 'Tunnel', 'Direct', 'Blocked' ].forEach(function(k) { r.cSum.appendChild(achip(k, pa[k], k)); });
+		} else {
+			r.cSum.appendChild(chip('All', list.length, ''));
+			Object.keys(per).sort().forEach(function(k) { r.cSum.appendChild(chip(k, per[k], k === '—' ? '' : k)); });
+		}
 		r.cBody.innerHTML = '';
 		if ((c.state || '') === 'stopped' || !list.length) {
 			r.cBody.appendChild(E('em', { 'class': 'tt-muted' }, list.length ? '' : 'No connections right now.'));
 			return;
 		}
 		if (c.direct) r.cBody.appendChild(E('div', { 'class': 'tt-ss tt-cnote' }, 'Xray mode: no per-connection traffic.'));
-		var head = E('div', { 'class': 'tt-crow tt-chead' }, [ E('span', {}, 'Device'), E('span', {}, 'Site'), E('span', {}, 'Account'), E('span', {}, 'Speed'), E('span', {}, 'Total'), E('span', {}, 'Time') ]);
+		var head = E('div', { 'class': 'tt-crow tt-chead' + (withRule ? ' tt-crule' : '') }, [ E('span', {}, 'Device'), E('span', {}, 'Site'), E('span', {}, 'Account'), withRule ? E('span', {}, 'Rule') : '', E('span', {}, 'Speed'), E('span', {}, 'Total'), E('span', {}, 'Time') ]);
 		var box = E('div', { 'class': 'tt-clist' }, [ head ]);
 		rows.slice(0, 200).forEach(function(x) {
 			var port = (x.dst || '').replace(/^.*:/, '');
 			var site = x.host ? x.host + (port && port !== '443' && port !== '80' ? ':' + port : '') : (x.dst || '—');
 			var spd = (x.rate_rx || x.rate_tx) ? [ E('span', { 'class': 'tt-dl' }, '↓ ' + fmtRate(x.rate_rx || 0)), ' ', E('span', { 'class': 'tt-ul' }, '↑ ' + fmtRate(x.rate_tx || 0)) ] : E('span', { 'class': 'tt-muted' }, 'idle');
-			box.appendChild(E('div', { 'class': 'tt-crow' }, [
+			box.appendChild(E('div', { 'class': 'tt-crow' + (withRule ? ' tt-crule' : '') }, [
 				E('span', { 'class': 'tt-cdev', 'title': (x.devices || []).join(', ') }, (x.devices && x.devices.length) ? x.devices.join(', ') : E('span', { 'class': 'tt-muted' }, x.dst === 'UDPGW' ? 'UDP via UDPGW' : '—')),
 				E('span', { 'class': 'tt-csite', 'title': x.dst || '' }, [ E('span', { 'class': 'tt-cproto' }, (x.proto || '').toUpperCase()), ' ', site ]),
-				E('span', { 'class': 'tt-cacc' }, x.account || '—'),
+				E('span', { 'class': 'tt-cacc' + (x.account === 'Blocked' ? ' tt-bad' : '') }, x.account || '—'),
+				withRule ? E('span', { 'class': 'tt-crl', 'title': x.act ? x.act + (x.rule ? ' · ' + x.rule : '') : '' }, x.act ? E('a', { 'href': '#',
+					'class': 'tt-rk tt-rk-' + (x.act === 'Direct' ? 'd' : (x.act === 'Block' ? 'b' : 't')),
+					'click': function(ev) { ev.preventDefault(); self.sub = 'rules'; self.show('settings'); } }, String(x.rule || x.act).replace(/^#\d+\s+/, '')) : '') : '',
 				E('span', { 'class': 'tt-mono tt-cspd' }, x.rx < 0 ? '—' : spd),
 				E('span', { 'class': 'tt-mono tt-ctot' }, x.rx < 0 ? '—' : fmtBytes((x.rx || 0) + (x.tx || 0))),
 				E('span', { 'class': 'tt-mono tt-muted tt-cage' }, x.age != null ? fmtDur(x.age) : '—')
@@ -2553,6 +3007,7 @@ return view.extend({
 		if (rows.length > 200) box.appendChild(E('div', { 'class': 'tt-ss' }, (rows.length - 200) + ' more not shown. Use the filter.'));
 		if (!rows.length) box.appendChild(E('em', { 'class': 'tt-muted' }, 'Nothing matches the filter.'));
 		r.cBody.appendChild(box);
+		if (withRule) r.cBody.appendChild(E('div', { 'class': 'tt-note' }, 'Blocked rows stay for 1 minute so you can see what was stopped. Click a rule to open it in Settings › Rules.'));
 	},
 
 	renderLog: function() {

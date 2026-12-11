@@ -97,12 +97,18 @@ func Run(ctx context.Context, c config.ChangeIP, wan string, log Logger) Result 
 			log.Errorf("changeip", "Change IP%s failed: %v", who, err)
 			return res
 		}
-		log.Infof("changeip", "Radio on, waiting for network")
-		got := waitNew(ctx, dev, local, old, 60*time.Second)
+		max := 60 * time.Second
+		if hl != nil {
+			max = 120 * time.Second
+			log.Infof("changeip", "Network scan started, waiting for a new IP")
+		} else {
+			log.Infof("changeip", "Radio on, waiting for network")
+		}
+		got := waitNew(ctx, dev, local, old, max)
 		res.New = got.String()
 		if got.empty() {
 			res.Error = "no network after the change"
-			log.Errorf("changeip", "No network 60 s after the change")
+			log.Errorf("changeip", "No network %d s after the change", int(max/time.Second))
 			continue
 		}
 		if len(c.Prefix) > 0 && !matchPrefix(got.pub, c.Prefix) && !matchPrefix(got.local, c.Prefix) {
@@ -322,11 +328,7 @@ func toggle(ctx context.Context, c config.ChangeIP, h *Hilink, log Logger) error
 		if h == nil {
 			h = &Hilink{Addr: c.HilinkAddr, User: c.HilinkUser, Pass: c.HilinkPass}
 		}
-		if err := h.DataSwitch(ctx, false); err != nil {
-			return err
-		}
-		sleep(ctx, w)
-		return h.DataSwitch(ctx, true)
+		return h.Scan(ctx)
 	case "adb":
 		if _, err := exec.LookPath("adb"); err != nil {
 			return errors.New("adb not found (install the adb package)")
@@ -724,16 +726,36 @@ func (h *Hilink) WanIP(ctx context.Context) string {
 	return ip
 }
 
-func (h *Hilink) DataSwitch(ctx context.Context, on bool) error {
+func (h *Hilink) Scan(ctx context.Context) error {
 	if err := h.session(ctx); err != nil {
 		return err
 	}
-	v := "0"
-	if on {
-		v = "1"
+	req, _ := http.NewRequestWithContext(context.WithoutCancel(ctx), "GET", h.url("/api/net/plmn-list"), nil)
+	req.Header.Set("Cookie", h.cookie)
+	done := make(chan error, 1)
+	go func() {
+		cl := &http.Client{Timeout: 150 * time.Second, Transport: &http.Transport{Proxy: nil}}
+		resp, err := cl.Do(req)
+		if err != nil {
+			done <- err
+			return
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		if e := reErr.FindStringSubmatch(string(b)); e != nil {
+			done <- fmt.Errorf("modem refused the network scan (error %s)", e[1])
+			return
+		}
+		done <- nil
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-	_, err := h.post(ctx, "/api/dialup/mobile-dataswitch", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><dataswitch>"+v+"</dataswitch></request>")
-	return err
 }
 
 type ADBDevice struct {

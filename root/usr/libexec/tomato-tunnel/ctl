@@ -150,6 +150,42 @@ case "$1" in
 	changeip-detect)
 		"$BIN" changeip-detect
 		;;
+	rules-state)
+		if running && [ -s "$RUN/rules.json" ]; then cat "$RUN/rules.json"; else "$BIN" rules-state; fi
+		;;
+	rules-check)
+		"$BIN" rules-check "$2"
+		;;
+	ruleset-test)
+		"$BIN" ruleset-test "$2"
+		;;
+	ruleset-update)
+		if running; then
+			echo ruleset-update >> "$RUN/cmd"
+			kill -USR2 "$pid"
+		else
+			lock ruleset || { echo busy; exit 0; }
+			mkdir -p "$RUN"
+			if command -v setsid >/dev/null 2>&1; then
+				( setsid "$BIN" ruleset-update all >/dev/null 2>&1 < /dev/null & ) >/dev/null 2>&1
+			else
+				( "$BIN" ruleset-update all >/dev/null 2>&1 < /dev/null & ) >/dev/null 2>&1
+			fi
+		fi
+		echo started
+		;;
+	ruleset-prune)
+		"$BIN" ruleset-prune
+		;;
+	rules-reload)
+		if running; then
+			echo rules-reload >> "$RUN/cmd"
+			kill -USR2 "$pid"
+			echo reloaded
+		else
+			echo stopped
+		fi
+		;;
 	uci-ops)
 		shift
 		C=tomato-tunnel
@@ -316,7 +352,7 @@ case "$1" in
 		fi
 		;;
 	*)
-		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|switch <id>|policy <p>|cancel-switch|latency|latency-cached|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|xray-version|xray-system|xray-install|xray-remove|xray-log|ifaces|wanlist|banner-set|banner-clear|bot-status|bot-pair|bot-restart|bot-test" >&2
+		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|rules-state|rules-check <site>|ruleset-test <url>|ruleset-update|ruleset-prune|rules-reload|switch <id>|policy <p>|cancel-switch|latency|latency-cached|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|xray-version|xray-system|xray-install|xray-remove|xray-log|ifaces|wanlist|banner-set|banner-clear|bot-status|bot-pair|bot-restart|bot-test" >&2
 		exit 2
 		;;
 esac

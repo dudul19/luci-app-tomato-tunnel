@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -20,6 +21,7 @@ type DNS struct {
 	Log    *logx.Logger
 
 	OnAnswer func(name string, ips []net.IP, ttl uint32)
+	Block    func(name, mac string) bool
 	pc       net.PacketConn
 	ln       net.Listener
 
@@ -109,6 +111,12 @@ func (d *DNS) serveTCP(c net.Conn) {
 func (d *DNS) ask(q []byte) []byte {
 	if len(q) < 12 {
 		return nil
+	}
+	q, mac := takeMAC(q)
+	if d.Block != nil {
+		if r := d.blocked(q, mac); r != nil {
+			return r
+		}
 	}
 	ans, err := d.askKept(q)
 	if errors.Is(err, errDNSConn) {
@@ -287,6 +295,78 @@ func (d *DNS) report(ans []byte) {
 	}
 }
 
+const ednsMAC = 65001
+
+func takeMAC(q []byte) ([]byte, string) {
+	if !bytes.Contains(q, []byte{0xfd, 0xe9}) {
+		return q, ""
+	}
+	var m dnsmessage.Message
+	if m.Unpack(q) != nil {
+		return q, ""
+	}
+	mac, found := "", false
+	for i := range m.Additionals {
+		o, ok := m.Additionals[i].Body.(*dnsmessage.OPTResource)
+		if !ok {
+			continue
+		}
+		keep := o.Options[:0]
+		for _, op := range o.Options {
+			if op.Code == ednsMAC {
+				found = true
+				if len(op.Data) == 6 {
+					mac = net.HardwareAddr(op.Data).String()
+				}
+				continue
+			}
+			keep = append(keep, op)
+		}
+		o.Options = keep
+	}
+	if !found {
+		return q, ""
+	}
+	out, err := m.Pack()
+	if err != nil {
+		return q, mac
+	}
+	return out, mac
+}
+
+func (d *DNS) blocked(q []byte, mac string) []byte {
+	var p dnsmessage.Parser
+	h, err := p.Start(q)
+	if err != nil {
+		return nil
+	}
+	qs, err := p.AllQuestions()
+	if err != nil || len(qs) != 1 {
+		return nil
+	}
+	name := qs[0].Name.String()
+	if !d.Block(name, mac) {
+		return nil
+	}
+	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: h.ID, Response: true, RecursionDesired: h.RecursionDesired, RecursionAvailable: true})
+	b.EnableCompression()
+	if b.StartQuestions() != nil || b.Question(qs[0]) != nil || b.StartAnswers() != nil {
+		return nil
+	}
+	rh := dnsmessage.ResourceHeader{Name: qs[0].Name, Class: dnsmessage.ClassINET, TTL: 60}
+	switch qs[0].Type {
+	case dnsmessage.TypeA:
+		b.AResource(rh, dnsmessage.AResource{})
+	case dnsmessage.TypeAAAA:
+		b.AAAAResource(rh, dnsmessage.AAAAResource{})
+	}
+	out, err := b.Finish()
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
 func servfail(q []byte) []byte {
 	r := append([]byte{}, q...)
 	r[2] |= 0x80
@@ -314,3 +394,7 @@ func (d *DNS) Close() {
 		d.ln.Close()
 	}
 }
+
+func BlockedAnswer(d *DNS, q []byte) []byte { q, mac := takeMAC(q); return d.blocked(q, mac) }
+
+func TakeMAC(q []byte) ([]byte, string) { return takeMAC(q) }

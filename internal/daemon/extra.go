@@ -82,6 +82,8 @@ func (d *Daemon) reloadSettings() {
 		m.IP, m.ExpiryWarn, m.UsageResetDay, m.UsageQuotaGB = c.Main.IP, c.Main.ExpiryWarn, c.Main.UsageResetDay, c.Main.UsageQuotaGB
 		m.IPTarget, m.Modems = c.Main.IPTarget, c.Main.Modems
 		m.BalanceSticky = c.Main.BalanceSticky
+		m.RulesOn, m.RulesDefault, m.RulesBlockDNS = c.Main.RulesOn, c.Main.RulesDefault, c.Main.RulesBlockDNS
+		m.Rules, m.RuleSets, m.RulesetEvery = c.Main.Rules, c.Main.RuleSets, c.Main.RulesetEvery
 		m.FallbackBack, m.BlockQUIC, m.QUICMode = c.Main.FallbackBack, c.Main.BlockQUIC, c.Main.QUICMode
 		m.UpdateCheck, m.UpdateRepo, m.UpdateChannel = c.Main.UpdateCheck, c.Main.UpdateRepo, c.Main.UpdateChannel
 		if len(c.Profiles) > 0 {

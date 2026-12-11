@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.8.0**. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Semua fitur sampai **versi 1.8.1**. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -18,13 +18,14 @@ Semua fitur sampai **versi 1.8.0**. Nama menu ditulis dalam bahasa Inggris seper
 10. [Change IP](#10-change-ip)
 11. [Tab Usage](#11-tab-usage)
 12. [Settings](#12-settings)
-13. [Bot Telegram](#13-bot-telegram)
-14. [Tab Log](#14-tab-log)
-15. [Update](#15-update)
-16. [Tag payload](#16-tag-payload)
-17. [CPU dan RAM](#17-cpu-dan-ram)
-18. [Masalah umum](#18-masalah-umum)
-19. [Riwayat versi](#19-riwayat-versi)
+13. [Rules](#13-rules)
+14. [Bot Telegram](#14-bot-telegram)
+15. [Tab Log](#15-tab-log)
+16. [Update](#16-update)
+17. [Tag payload](#17-tag-payload)
+18. [CPU dan RAM](#18-cpu-dan-ram)
+19. [Masalah umum](#19-masalah-umum)
+20. [Riwayat versi](#20-riwayat-versi)
 
 ---
 
@@ -110,7 +111,7 @@ Kombinasi lain: **Custom combination**.
 Kolom:
 
 - **Bug host**: SNI TLS dan `[bug]` di payload.
-- **Payload text**: lihat [bagian 16](#16-tag-payload).
+- **Payload text**: lihat [bagian 17](#17-tag-payload).
 - **Server host**, **Bug host**, **Remote proxy** bisa diisi `[rotate=a;b;c]` atau `[random=a;b;c]`.
 - **[split] delay**: jeda antar bagian payload (default 1000 ms).
 - **Remote proxy**: sambung lewat `ip:port`.
@@ -165,6 +166,8 @@ VLESS, VMess, atau Trojan lewat TCP, WebSocket, HTTPUpgrade, gRPC, atau XHTTP, d
 
 Koneksi aktif: perangkat, situs, akun, speed, total, waktu. Bisa disaring.
 
+Saat [Rules](#13-rules) nyala, kolom **Rule** menampilkan rule yang menangkap koneksi itu, berwarna sesuai aksinya. Klik untuk membukanya. Baris Blocked tetap tampil 1 menit.
+
 ## 8. Mode: Manual, Fallback, Auto, Balance
 
 | Mode | Fungsi |
@@ -215,12 +218,12 @@ Setiap modem butuh interface sendiri (**Network › Interfaces**) dengan **Use d
 | Restart interface | `ifdown` / `ifup` (kebanyakan modem RNDIS/QMI) |
 | Airplane mode (AT) | Perintah AT ke port modem (**Detect** mencarinya) |
 | ModemManager | `mmcli` mati / nyala |
-| HiLink / Orbit | Data mati / nyala lewat web API modem |
+| HiLink / Orbit | Pindai jaringan lewat web API modem: modem lepas dari jaringan lalu tersambung lagi |
 | HP Android (ADB) | Mode pesawat di HP yang di-tethering |
 
 - **+ Add modem**: tiap modem punya metode, interface, jadwal, dan rentang IP sendiri.
 - **Interface**: interface modem ini (**Network › Interfaces**). Wajib benar.
-- **Wait in between**: lama modem dimatikan, minimal 1 detik.
+- **Wait in between**: lama modem dimatikan, minimal 1 detik. Tidak dipakai untuk HiLink.
 - **Max tries**: batas percobaan (1–20).
 - **After failed connects**: ganti IP otomatis setelah beberapa kali gagal tersambung.
 - **Every (hours)**: ganti terjadwal, `0` = mati.
@@ -329,13 +332,11 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 | SOCKS5 port / listen | Default `127.0.0.1:1080` |
 | Outgoing interface | Jalan keluar untuk akun yang Auto |
 | DNS through the tunnel / DNS server | DNS lewat tunnel, default `1.1.1.1` |
-| Manage dnsmasq | Arahkan dnsmasq ke DNS tunnel, dikembalikan saat Stop |
+| Manage dnsmasq | Arahkan dnsmasq ke DNS tunnel, dikembalikan saat Stop. Juga menampilkan perangkat di baris Blocked |
 | Router traffic through the tunnel | Speedtest, opkg, curl di router ikut lewat tunnel (default nyala) |
-| Indonesian IPs go direct | Situs dan game lokal tidak lewat tunnel |
 | Direct IPs / devices | Tidak lewat tunnel, satu per baris |
-| Direct domains | Keluar langsung lewat modem (bank, game), subdomain ikut |
+| Direct sites, Indonesian IPs, ad blocking | Pindah ke [Rules](#13-rules); pengaturan lama dipindahkan otomatis |
 | Tailscale | Lihat di bawah |
-| Block ads (Xray) | Daftar iklan kecil |
 | SSH compatibility | Auto / Legacy / Modern |
 
 **Tailscale** (kalau terpasang di router, mode TUN):
@@ -347,11 +348,77 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 
 ### Telegram, Appearance, About & update
 
-- **Telegram**: [bagian 13](#13-bot-telegram).
+- **Telegram**: [bagian 14](#14-bot-telegram).
 - **Appearance**: tujuh banner (Christmas baru), gambar sendiri (JPG/PNG/WebP, ~1200×200, maks 500 KB), atau tanpa banner.
-- **About & update**: [bagian 15](#15-update).
+- **About & update**: [bagian 16](#16-update).
 
-## 13. Bot Telegram
+## 13. Rules
+
+**Settings › Rules** menentukan situs mana yang lewat tunnel, keluar langsung lewat modem, atau diblokir. Berlaku di semua mode dan semua protokol.
+
+| Pengaturan | Fungsi |
+|---|---|
+| Use rules | Mati: semua lewat tunnel |
+| When nothing matches | Tujuan kalau tidak ada rule yang cocok: **Tunnel** (default), Direct, atau Block |
+| Blocked sites | **Answer DNS with 0.0.0.0** (disarankan): diblokir sejak DNS, tidak memakai tunnel. Butuh DNS through the tunnel dan Manage dnsmasq. **Drop the connection only**: hanya koneksinya yang diputus |
+
+### Rule list
+
+Dicek dari atas; rule pertama yang cocok yang dipakai. Urutan diubah dengan tombol panah.
+
+| Type | Cocok dengan | Contoh |
+|---|---|---|
+| DOMAIN-SUFFIX | Domain dan semua subdomainnya | `klikbca.com` |
+| DOMAIN | Hanya nama itu | `api.contoh.com` |
+| DOMAIN-KEYWORD | Nama situs yang mengandung kata itu | `ads` |
+| IP-CIDR | Satu IP atau rentang | `10.0.0.0/8` |
+| GEOIP | Semua IP Indonesia | `ID` |
+| DST-PORT | Satu port atau rentang | `5000-5100` |
+| RULE-SET | Daftar dari Rule-sets | `Ads` |
+
+- **Action**: Tunnel, Direct, atau Block.
+- **Add rule** menerima beberapa nilai sekaligus, satu per baris.
+- **Import Clash rules…**: tempel bagian `rules:` dari config Clash. Tiap grup dipetakan ke Tunnel, Direct, atau Block; `MATCH` menjadi When nothing matches. Rule yang tidak didukung dilewati dan ditampilkan. RULE-SET harus ditambahkan dulu di Rule-sets.
+
+### Rule-sets
+
+Daftar domain atau IP dari link (`https://…`) atau file di router.
+
+- Format: daftar domain, hosts, adblock (`||situs^`), Clash list, atau Clash YAML (`payload:`).
+- Disimpan di router, jadi rule tetap jalan saat link mati.
+- **Update every**: 12 jam sampai 7 hari, atau hanya saat **Update all**. File di router dibaca ulang kalau isinya berubah.
+- Mengubah isi: edit daftar di link atau file sumbernya, lalu **Update all**. Salinan di `/etc/tomato-tunnel/rulesets/` diganti setiap update, jangan diedit.
+- File sendiri taruh di `/etc/tomato-tunnel/lists/`, ikut tersimpan saat sysupgrade.
+
+### Check a site
+
+Ketik situs atau IP untuk melihat rule yang menangkapnya. Memakai rule yang sudah disimpan.
+
+### Contoh: blokir iklan
+
+1. **Add rule-set**: Name `Ads`, Link `https://big.oisd.nl/domainswild2`.
+2. **Add rule**: Type RULE-SET, `Ads`, Action **Block**.
+3. **Use rules** nyala, **Blocked sites** = Answer DNS with 0.0.0.0, lalu **Save & Apply**.
+
+Daftar dari [oisd](https://oisd.nl) (GPL-3.0), diperbarui setiap hari:
+
+| Daftar | Link | Entri | RAM |
+|---|---|---|---|
+| oisd big (disarankan) | `https://big.oisd.nl/domainswild2` | ~214 ribu | ~18 MB |
+| oisd small (router RAM kecil) | `https://small.oisd.nl/domainswild2` | ~64 ribu | ~6 MB |
+| oisd nsfw (situs dewasa) | `https://nsfw.oisd.nl/domainswild2` | ~445 ribu | ~38 MB |
+| oisd nsfw small | `https://nsfw-small.oisd.nl/domainswild2` | ~16 ribu | ~2 MB |
+
+Iklan dari domain yang sama dengan kontennya (misalnya iklan YouTube) tidak bisa diblokir lewat DNS.
+
+### Contoh: bank dan situs lokal langsung
+
+| Type | Nilai | Action |
+|---|---|---|
+| DOMAIN-SUFFIX | `klikbca.com` | Direct |
+| GEOIP | `ID` | Direct |
+
+## 14. Bot Telegram
 
 1. Buat bot di [@BotFather](https://t.me/BotFather), tempel token-nya.
 2. **Enable bot**, simpan.
@@ -359,15 +426,15 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 
 Fitur: status, pindah akun/mode, Change IP, start/stop, usage, kelola akun, update, backup, reboot. Notifikasi: putus/tersambung, pindah akun, login gagal, akun hampir habis, IP berubah, perangkat baru, update, laporan harian.
 
-## 14. Tab Log
+## 15. Tab Log
 
 Level (Info, Debug, Errors), auto-scroll, unduh, hapus.
 
-## 15. Update
+## 16. Update
 
 **Settings › About & update** memasang rilis baru dari GitHub, pengaturan tetap. Channel Stable atau Beta. Add-on Xray ikut diperbarui.
 
-## 16. Tag payload
+## 17. Tag payload
 
 Untuk payload SSH dan Xray. Huruf besar/kecil sama. Di Xray, jangan pakai header `Upgrade` kecuali server menjawabnya.
 
@@ -397,7 +464,7 @@ GET / HTTP/1.1[crlf]Host: [bug][crlf]Upgrade: websocket[crlf]Connection: Upgrade
 HEAD / HTTP/1.1[crlf]Host: [bug][crlf][crlf]PATCH / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf][split]HTTP/1.1[crlf][crlf]
 ```
 
-## 17. CPU dan RAM
+## 18. CPU dan RAM
 
 King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 
@@ -409,8 +476,9 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 
 - Akun SSH dan ZiVPN hanya menambah beberapa MB. Tailscale ~35–50 MB.
 - Di S905X dan sejenisnya, Balance 80–100 Mbps bisa memakai 1,5–2 core.
+- Rule-set: sekitar 85 byte RAM per entri (224 ribu entri ≈ 19 MB). Tidak dimuat saat Use rules mati.
 
-## 18. Masalah umum
+## 19. Masalah umum
 
 **Modem kedua gagal "network unreachable"**: metric kedua interface sama, atau "Use default gateway" mati. Lihat [bagian 9](#9-balance).
 
@@ -428,9 +496,11 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 
 **Tampilan masih lama setelah update**: refresh dengan Ctrl+Shift+R, atau hapus cache browser di HP.
 
+**Iklan masih muncul**: DNS through the tunnel harus Yes dan Manage dnsmasq nyala. HP yang memakai Private DNS sendiri melewati blokir.
+
 **Xray dengan payload: "server answered … not 101"**: nyalakan Enhanced, atau cek Bug host, Path, dan Host header.
 
-## 19. Riwayat versi
+## 20. Riwayat versi
 
 | Versi | Isi utama |
 |---|---|
@@ -454,6 +524,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 | 1.7.8 | Speed SlowDNS stabil, A/AAAA tidak macet |
 | 1.7.9 | Start on boot menunggu WAN, SSH lebih jarang reconnect, Xray lebih lancar, Change IP ADB lebih akurat |
 | 1.8.0 | Lebih ringan dan aman di router kecil, uninstall bersih, reconnect lebih cepat, banner Natal |
+| 1.8.1 | Rules (Tunnel, Direct, Block per situs, rule-set dari link atau file, import Clash), kolom Rule di Connections, Change IP HiLink lewat pindai jaringan, SlowDNS UDP sockets bawaan 1 |
 
 ---
 
