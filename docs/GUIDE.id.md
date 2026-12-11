@@ -32,7 +32,7 @@ Semua fitur sampai **versi 1.8.0**. Nama menu ditulis dalam bahasa Inggris seper
 
 Aplikasi tunnel untuk OpenWrt dan ImmortalWrt, diatur lewat LuCI (**Services › Tomato Tunnel**) atau bot Telegram. Semua perangkat di router ikut lewat tunnel tanpa aplikasi tambahan.
 
-- **SSH**: seperti HTTP Custom, dengan Payload, TLS/SNI, WebSocket, Enhanced, dan SlowDNS.
+- **SSH**: Payload, TLS/SNI, WebSocket, Enhanced, dan SlowDNS.
 - **ZiVPN**: host, port, dan password.
 - **Xray**: VLESS, VMess, Trojan.
 
@@ -302,7 +302,7 @@ Traffic per hari, bulan, akun, dan perangkat (perangkat butuh TUN). **Period sta
 | Balance: same account per site | Lihat [bagian 9](#9-balance) |
 | Warn before expiry | 1, 3, atau 7 hari |
 | Connection check URL | Default `http://cp.cloudflare.com/generate_204` |
-| Unified delay | Ping tanpa handshake, seperti OpenClash |
+| Unified delay | Ping tanpa handshake |
 | Check every / Failures before reconnect | Default 5 detik / 3 |
 | Parallel SSH sessions | 1–4 |
 
@@ -434,7 +434,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
 
 | Versi | Isi utama |
 |---|---|
-| 1.0.0 | Klien SSH seperti HTTP Custom: Payload, TLS/SNI, WebSocket, Enhanced, SlowDNS |
+| 1.0.0 | Klien SSH: Payload, TLS/SNI, WebSocket, Enhanced, SlowDNS |
 | 1.1.0 | Dashboard, pindah akun langsung, Manual / Fallback / Auto, ZiVPN |
 | 1.2.0 | Usage, Change IP, masa aktif akun, 11 arsitektur |
 | 1.2.1 | Logo baru |

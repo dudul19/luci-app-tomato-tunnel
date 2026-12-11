@@ -32,7 +32,7 @@ Every feature up to **version 1.8.0**.
 
 A tunnel client for OpenWrt and ImmortalWrt, controlled from LuCI (**Services › Tomato Tunnel**) or a Telegram bot. Every device on the router goes through the tunnel, no app needed.
 
-- **SSH**: like HTTP Custom, with Payload, TLS/SNI, WebSocket, Enhanced and SlowDNS.
+- **SSH**: Payload, TLS/SNI, WebSocket, Enhanced and SlowDNS.
 - **ZiVPN**: host, port and password.
 - **Xray**: VLESS, VMess, Trojan.
 
@@ -302,7 +302,7 @@ Traffic per day, month, account and device (device needs TUN). **Period starts o
 | Balance: same account per site | See [section 9](#9-balance) |
 | Warn before expiry | 1, 3 or 7 days |
 | Connection check URL | Default `http://cp.cloudflare.com/generate_204` |
-| Unified delay | Ping without handshakes, like OpenClash |
+| Unified delay | Ping without handshakes |
 | Check every / Failures before reconnect | Default 5 s / 3 |
 | Parallel SSH sessions | 1–4 |
 
@@ -434,7 +434,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
 
 | Version | Highlights |
 |---|---|
-| 1.0.0 | SSH client like HTTP Custom: Payload, TLS/SNI, WebSocket, Enhanced, SlowDNS |
+| 1.0.0 | SSH client: Payload, TLS/SNI, WebSocket, Enhanced, SlowDNS |
 | 1.1.0 | Dashboard, live switch, Manual / Fallback / Auto, ZiVPN |
 | 1.2.0 | Usage, Change IP, account expiry, 11 architectures |
 | 1.2.1 | New logo |

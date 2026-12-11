@@ -13,9 +13,9 @@
 
 # Tomato Tunnel
 
-SSH, ZiVPN and Xray tunnel client for OpenWrt with a LuCI page. For SSH it works
-like HTTP Custom: SSH is the base, and you add the layers you need on top of it.
-ZiVPN works like the ZiVPN app: host, port and password only. Xray accounts
+SSH, ZiVPN and Xray tunnel client for OpenWrt with a LuCI page. SSH is the
+base, and you add the layers you need on top of it. ZiVPN needs only host, port
+and password. Xray accounts
 (VLESS, VMess, Trojan with WebSocket, HTTPUpgrade, gRPC, XHTTP, TLS or REALITY)
 are imported by pasting the link.
 
@@ -35,8 +35,8 @@ Dashboard (v1.7.0 shown, same look in v1.8.0) on ImmortalWrt with the router's o
 - **SlowDNS** with TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX or
   SRV records (Automatic tries each), also on DNS64 networks, and the
   operator's own DNS as resolver for networks that block public DNS.
-  Queries go out over 4 UDP ports with more of them in flight, so carriers
-  that slow down each UDP flow (seen on XL) give about twice the download.
+  UDP sockets (default 1, up to 4 for carriers that slow down each UDP
+  flow) and extra polls can be set per account.
 - **ZiVPN** (host, port, password) and **Xray** (VLESS, VMess, Trojan over
   TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with TLS or REALITY), imported
   from a link. Xray also runs over SlowDNS, or behind your own payload
@@ -46,7 +46,7 @@ Dashboard (v1.7.0 shown, same look in v1.8.0) on ImmortalWrt with the router's o
 - **Dashboard** with live speed, traffic chart, ping and every profile.
   Switch profiles without Stop / Start. The page follows your LuCI theme.
 - **Real ping**: each account logs in and opens the check URL through itself,
-  so a dead or locked account shows failed. Unified delay like OpenClash.
+  so a dead or locked account shows failed. Unified delay measures ping without the handshake.
 - **Connections** tab: every connection with its device, site, account and
   speed, filtered per account with one click, one card per connection on a
   phone.
