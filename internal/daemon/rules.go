@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -159,8 +160,102 @@ func (d *Daemon) writeRulesState(force bool) {
 	}
 }
 
-func RulesetClient() *http.Client {
-	return &http.Client{Timeout: 90 * time.Second}
+func RulesetClient(m config.Main) *http.Client {
+	host := m.SocksListen
+	if host == "0.0.0.0" || host == "" {
+		host = "127.0.0.1"
+	}
+	socksAddr := net.JoinHostPort(host, strconv.Itoa(m.SocksPort))
+	direct := &net.Dialer{Timeout: 20 * time.Second}
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if m.SocksPort > 0 {
+			sctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			c, err := socksDial(sctx, socksAddr, addr)
+			cancel()
+			if err == nil {
+				return c, nil
+			}
+		}
+		return direct.DialContext(ctx, network, addr)
+	}
+	return &http.Client{Timeout: 90 * time.Second, Transport: &http.Transport{
+		Proxy:               nil,
+		DialContext:         dial,
+		ForceAttemptHTTP2:   true,
+		TLSHandshakeTimeout: 20 * time.Second,
+		DisableKeepAlives:   true,
+	}}
+}
+
+func socksDial(ctx context.Context, socksAddr, addr string) (net.Conn, error) {
+	host, ps, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	port, err := strconv.Atoi(ps)
+	if err != nil || port < 1 || port > 65535 || len(host) > 255 {
+		return nil, errors.New("bad address")
+	}
+	var d net.Dialer
+	c, err := d.DialContext(ctx, "tcp", socksAddr)
+	if err != nil {
+		return nil, err
+	}
+	if dl, ok := ctx.Deadline(); ok {
+		c.SetDeadline(dl)
+	}
+	fail := func(e error) (net.Conn, error) { c.Close(); return nil, e }
+	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
+		return fail(err)
+	}
+	b := make([]byte, 262)
+	if _, err := io.ReadFull(c, b[:2]); err != nil {
+		return fail(err)
+	}
+	if b[0] != 5 || b[1] != 0 {
+		return fail(errors.New("socks: no auth refused"))
+	}
+	req := []byte{5, 1, 0}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		if ip.Is4() {
+			a := ip.As4()
+			req = append(append(req, 1), a[:]...)
+		} else {
+			a := ip.As16()
+			req = append(append(req, 4), a[:]...)
+		}
+	} else {
+		req = append(append(req, 3, byte(len(host))), host...)
+	}
+	req = append(req, byte(port>>8), byte(port))
+	if _, err := c.Write(req); err != nil {
+		return fail(err)
+	}
+	if _, err := io.ReadFull(c, b[:4]); err != nil {
+		return fail(err)
+	}
+	if b[1] != 0 {
+		return fail(errors.New("socks: connect failed"))
+	}
+	n := 0
+	switch b[3] {
+	case 1:
+		n = 4
+	case 4:
+		n = 16
+	case 3:
+		if _, err := io.ReadFull(c, b[:1]); err != nil {
+			return fail(err)
+		}
+		n = int(b[0])
+	default:
+		return fail(errors.New("socks: bad reply"))
+	}
+	if _, err := io.ReadFull(c, b[:n+2]); err != nil {
+		return fail(err)
+	}
+	c.SetDeadline(time.Time{})
+	return c, nil
 }
 
 func (d *Daemon) rulesetLoop(ctx context.Context) {
@@ -216,7 +311,7 @@ func (d *Daemon) refreshRulesets(ctx context.Context, all bool) bool {
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		nm, err := rules.Update(cctx, RulesetClient(), RulesDir, s.ID, s.URL)
+		nm, err := rules.Update(cctx, RulesetClient(m), RulesDir, s.ID, s.URL)
 		cancel()
 		if err != nil {
 			d.log.Warnf("rules", "Rule-set %s: %v (keeping the old copy)", s.Name, err)

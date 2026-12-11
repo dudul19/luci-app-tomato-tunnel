@@ -10,7 +10,8 @@
 		},
 		"write": {
 			"file": {
-				"/tmp/tt-banner.upload": [ "write" ]
+				"/tmp/tt-banner.upload": [ "write" ],
+				"/tmp/tt-list.upload": [ "write" ]
 			},
 			"uci": [ "tomato-tunnel" ]
 		}

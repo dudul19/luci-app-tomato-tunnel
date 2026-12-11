@@ -421,6 +421,24 @@ function row(title, widget, descr) {
 var LINK_RE = /^(https?:\/\/\S+|file:\/\/\/\S+|\/\S+)$/;
 var LINK_ERR = 'Use a link (http:// or https://) or a file path on the router, e.g. /etc/tomato-tunnel/lists/ads.txt';
 function isLocalLink(u) { return /^(\/|file:\/\/)/.test(u || ''); }
+function uploadTo(file, path) {
+	var fd = new FormData();
+	fd.append('sessionid', rpc.getSessionID());
+	fd.append('filename', path);
+	fd.append('filedata', file);
+	return fetch(L.env.cgi_base + '/cgi-upload', { 'method': 'POST', 'body': fd }).then(function(r) {
+		return r.json().catch(function() { return {}; }).then(function(j) {
+			if (!r.ok || j.failure) throw new Error(j.message || ('upload failed (HTTP ' + r.status + ')'));
+			return j;
+		});
+	});
+}
+function pickFile(accept, fn) {
+	var f = E('input', { 'type': 'file', 'accept': accept, 'style': 'display:none', 'change': function() { if (f.files && f.files[0]) fn(f.files[0]); f.value = ''; } });
+	document.body.appendChild(f);
+	f.click();
+	setTimeout(function() { f.remove(); }, 60000);
+}
 function mfield(title, widget, hint) {
 	return E('div', { 'class': 'tt-mf' }, [ E('label', { 'class': 'tt-mfl' }, title), widget, hint ? (hint.nodeType ? hint : E('div', { 'class': 'tt-mfh' }, hint)) : '' ]);
 }
@@ -2759,13 +2777,13 @@ return view.extend({
 			var b = ev.currentTarget, u = url.value.trim();
 			if (!LINK_RE.test(u)) { err.textContent = LINK_ERR; return; }
 			err.textContent = ''; b.disabled = true;
-			out.innerHTML = ''; out.appendChild(E('em', { 'class': 'tt-muted' }, 'Downloading…'));
+			out.innerHTML = ''; out.appendChild(E('em', { 'class': 'tt-muted' }, isLocalLink(u) ? 'Reading…' : 'Downloading…'));
 			ctlJSON([ 'ruleset-test', u ]).then(function(r) {
 				b.disabled = false; out.innerHTML = '';
 				if (!r || r.error) { out.appendChild(E('div', { 'class': 'tt-bad' }, '✗ ' + ((r && r.error) || 'no answer'))); return; }
 				var t = r.stats || {};
 				out.appendChild(E('div', { 'class': 'tt-box tt-rchk' }, [
-					E('div', { 'class': 'tt-drow' }, [ E('span', {}, [ E('span', { 'class': 'tt-ok' }, '✓ '), 'Downloaded' ]), E('span', { 'class': 'tt-mono' }, (t.bytes / 1048576).toFixed(1) + ' MB') ]),
+					E('div', { 'class': 'tt-drow' }, [ E('span', {}, [ E('span', { 'class': 'tt-ok' }, '✓ '), isLocalLink(u) ? 'Read' : 'Downloaded' ]), E('span', { 'class': 'tt-mono' }, fmtBytes(t.bytes)) ]),
 					E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Format found'), E('span', {}, t.format || '?') ]),
 					E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Entries'), E('span', { 'class': 'tt-mono' }, (t.total || 0).toLocaleString()) ]),
 					E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Skipped lines'), E('span', { 'class': 'tt-mono' }, String(t.skipped || 0)) ]),
@@ -2773,9 +2791,35 @@ return view.extend({
 				]));
 			});
 		});
+		var label = function() { test.textContent = isLocalLink(url.value.trim()) ? 'Check file' : 'Test link'; };
+		url.addEventListener('input', label);
+		label();
+		var up = button('Upload file…', 'neutral', function(ev) {
+			var b = ev.currentTarget;
+			pickFile('.txt,.list,.yaml,.yml,.conf,.hosts,text/plain', function(file) {
+				if (file.size > 32 * 1048576) { err.textContent = 'The file is larger than 32 MB.'; return; }
+				var base = file.name.replace(/\.[^.]*$/, '');
+				if (!name.value.trim()) name.value = base.slice(0, 40);
+				err.textContent = ''; b.disabled = true;
+				out.innerHTML = ''; out.appendChild(E('em', { 'class': 'tt-muted' }, 'Uploading ' + file.name + '…'));
+				uploadTo(file, '/tmp/tt-list.upload').then(function() {
+					return ctl([ 'list-save', file.name ]);
+				}).then(function(res) {
+					b.disabled = false;
+					res = (res || '').trim();
+					if (res.charAt(0) !== '/') throw new Error(res || 'could not save the file');
+					url.value = res;
+					label();
+					test.click();
+				}).catch(function(e) {
+					b.disabled = false; out.innerHTML = '';
+					err.textContent = 'Upload: ' + ((e && e.message) || e);
+				});
+			});
+		});
 		ui.showModal(id ? 'Edit rule-set' : 'Add rule-set', [
 			mfield('Name', name),
-			mfield('Link or file', url, 'A link, or a file on the router such as /etc/tomato-tunnel/lists/ads.txt. Domain list, hosts file, adblock ||site^, Clash YAML or Clash list. Max 500,000 entries.'),
+			mfield('Link or file', E('div', { 'class': 'tt-inline' }, [ url, up ]), 'A link, or a file on the router such as /etc/tomato-tunnel/lists/ads.txt. Upload file… copies a file from this device to /etc/tomato-tunnel/lists/. Domain list, hosts file, adblock ||site^, Clash YAML or Clash list. Max 500,000 entries.'),
 			id ? E('div', { 'class': 'tt-mfh tt-mpath' }, [ 'Downloaded copy on the router: ', E('code', {}, '/etc/tomato-tunnel/rulesets/' + id + '.list'), isLocalLink(s.url) ? '. To change the entries, edit the file above on the router, then press Update all.' : '. It is replaced on every update, so change the list at the link above, then press Update all.' ]) : '',
 			id ? '' : mfield('Use it as', use),
 			out, err,
@@ -2862,9 +2906,24 @@ return view.extend({
 			done();
 			self.show('settings');
 		});
+		var ferr = E('div', { 'class': 'tt-bad' });
+		var choose = button('Choose file…', 'neutral', function() {
+			pickFile('.yaml,.yml,.txt,.conf,.list,text/plain', function(file) {
+				ferr.textContent = '';
+				if (file.size > 5 * 1048576) { ferr.textContent = 'The file is larger than 5 MB. Put big lists in a rule-set instead.'; return; }
+				var rd = new FileReader();
+				rd.onload = function() {
+					var txt = String(rd.result || ''), m = txt.match(/^rules:[ \t]*\r?\n([\s\S]*?)(?=^[A-Za-z][\w-]*:|(?![\s\S]))/m);
+					ta.value = m ? 'rules:\n' + m[1].replace(/\s+$/, '') + '\n' : txt;
+					parse();
+				};
+				rd.onerror = function() { ferr.textContent = 'Could not read ' + file.name + '.'; };
+				rd.readAsText(file);
+			});
+		});
 		ui.showModal('Import Clash rules', [
-			E('div', { 'class': 'tt-mfh tt-mintro' }, 'Paste the rules: part of an OpenClash / Clash config. Each proxy group becomes Tunnel, Direct or Block.'),
-			ta, groupsBox, sumBox,
+			E('div', { 'class': 'tt-mfh tt-mintro' }, 'Paste the rules: part of an OpenClash / Clash config, or choose the config file. Each proxy group becomes Tunnel, Direct or Block.'),
+			ta, E('div', { 'class': 'tt-inline', 'style': 'margin:.4em 0' }, [ choose ]), ferr, groupsBox, sumBox,
 			mfield('Put them', place),
 			mfoot([ E('button', { 'class': 'btn cbi-button', 'click': ui.hideModal }, 'Cancel'), impBtn ])
 		]);

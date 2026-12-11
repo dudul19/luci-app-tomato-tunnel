@@ -71,7 +71,11 @@ func rulesetTest(args []string) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	b, err := rules.Fetch(ctx, daemon.RulesetClient(), args[0])
+	var m config.Main
+	if c, err := config.Load(config.DefaultPath); err == nil {
+		m = c.Main
+	}
+	b, err := rules.Fetch(ctx, daemon.RulesetClient(m), args[0])
 	if err != nil {
 		printJSON(map[string]string{"error": err.Error()})
 		return 1
@@ -98,7 +102,7 @@ func rulesetUpdate(args []string) int {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		m, err := rules.Update(ctx, daemon.RulesetClient(), daemon.RulesDir, s.ID, s.URL)
+		m, err := rules.Update(ctx, daemon.RulesetClient(c.Main), daemon.RulesDir, s.ID, s.URL)
 		cancel()
 		if err != nil {
 			bad++

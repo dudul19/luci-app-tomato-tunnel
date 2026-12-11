@@ -322,6 +322,27 @@ case "$1" in
 		cp "$BANNER" "$WWW/banner.img" && chmod 644 "$WWW/banner.img" || { echo "could not publish the image"; exit 1; }
 		echo ok
 		;;
+	list-save)
+		f=/tmp/tt-list.upload
+		[ -f "$f" ] || { echo "no upload"; exit 1; }
+		size=$(wc -c < "$f")
+		[ "$size" -gt 0 ] || { rm -f "$f"; echo "the file is empty"; exit 1; }
+		[ "$size" -le 33554432 ] || { rm -f "$f"; echo "the file is larger than 32 MB"; exit 1; }
+		if [ "$(head -c 65536 "$f" | tr -d '\000' | wc -c)" != "$(head -c 65536 "$f" | wc -c)" ]; then
+			rm -f "$f"; echo "not a text file"; exit 1
+		fi
+		n=$(printf '%s' "$(basename "${2:-list.txt}")" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9._-' '_' | sed 's/^[._]*//' | cut -c1-60)
+		[ -n "$n" ] || n=list.txt
+		case "$n" in *.*) ;; *) n="$n.txt" ;; esac
+		dir=/etc/tomato-tunnel/lists
+		mkdir -p "$dir"
+		free=$(df -k "$dir" 2>/dev/null | awk 'NR==2 {print $4}')
+		if [ -n "$free" ] && [ $((free * 1024)) -lt $((size + 1048576)) ]; then
+			rm -f "$f"; echo "not enough free space on the router"; exit 1
+		fi
+		mv "$f" "$dir/$n" && chmod 644 "$dir/$n" || { rm -f "$f"; echo "could not save the file"; exit 1; }
+		echo "$dir/$n"
+		;;
 	banner-clear)
 		rm -f "$BANNER" "$WWW/banner.img"
 		echo ok
@@ -352,7 +373,7 @@ case "$1" in
 		fi
 		;;
 	*)
-		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|rules-state|rules-check <site>|ruleset-test <url>|ruleset-update|ruleset-prune|rules-reload|switch <id>|policy <p>|cancel-switch|latency|latency-cached|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|xray-version|xray-system|xray-install|xray-remove|xray-log|ifaces|wanlist|banner-set|banner-clear|bot-status|bot-pair|bot-restart|bot-test" >&2
+		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|rules-state|rules-check <site>|ruleset-test <url>|ruleset-update|ruleset-prune|rules-reload|switch <id>|policy <p>|cancel-switch|latency|latency-cached|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|xray-version|xray-system|xray-install|xray-remove|xray-log|ifaces|wanlist|banner-set|banner-clear|list-save <name>|bot-status|bot-pair|bot-restart|bot-test" >&2
 		exit 2
 		;;
 esac
