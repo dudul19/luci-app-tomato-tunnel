@@ -472,17 +472,18 @@ HEAD / HTTP/1.1[crlf]Host: [bug][crlf][crlf]PATCH / HTTP/1.1[crlf]Host: [host][c
 
 ## 18. CPU and RAM
 
-King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode. 100 % = one core.
+King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode, rules off, Speedtest by Ookla from a LAN PC. 100 % = one core.
 
 | Situation | RAM idle | CPU at full speed |
 |---|---|---|
-| Manual, SSH + TLS | ~20 MB | 139 % at 117 Mbps |
-| Manual, Xray Trojan WS TLS | ~70 MB | 113 % at 90 Mbps |
-| Balance, 2 Xray accounts | ~57 MB (1.7.1: ~105 MB) | 162 % at 122 Mbps |
+| Manual, SSH + TLS | ~31 MB | 124 % at 88 Mbps |
+| Manual, Xray Trojan WS TLS | ~29 MB | 105 % at 93 Mbps |
+| Balance, 2 Xray accounts | ~31 MB (1.7.1: ~105 MB) | 116 % at 94 Mbps |
 
+- The line topped out at about 94 Mbps; the router had cores to spare.
 - SSH and ZiVPN accounts add only a few MB. Tailscale ~35–50 MB.
 - On S905X and similar, Balance at 80–100 Mbps can use 1.5–2 cores.
-- Rule-sets: about 85 bytes of RAM per entry (224 thousand entries ≈ 19 MB). Not loaded while Use rules is off.
+- Rule-sets: the 224 thousand-entry ad list adds about 18 MB. Not loaded while Use rules is off.
 
 ## 19. Common problems
 

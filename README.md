@@ -93,10 +93,11 @@ full setup are in the [guide](docs/GUIDE.md#2-requirements).
 
 ![CPU and RAM: SSH, Xray and Balance](docs/benchmark.svg)
 
-Measured on a King3399 (RK3399, 6 cores, 2 GB), ImmortalWrt, TUN mode. 100%
-means one CPU core. Idle, everything together uses under 2% of one core.
-Balance mode costs more CPU because all traffic passes through
-`tomato-tunnel` to be shared; numbers in the [guide](docs/GUIDE.md#17-cpu-and-ram).
+Measured on a King3399 (RK3399, 6 cores, 2 GB), ImmortalWrt, TUN mode, rules
+off, with Speedtest by Ookla from a LAN PC. 100% means one CPU core. Idle,
+everything together uses under 3% of one core. Xray runs inside
+`tomato-tunnel`, so an Xray account needs no extra process. The line topped out
+at about 94 Mbps, not the router; numbers in the [guide](docs/GUIDE.md#18-cpu-and-ram).
 
 ## Build
 

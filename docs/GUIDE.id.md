@@ -472,17 +472,18 @@ HEAD / HTTP/1.1[crlf]Host: [bug][crlf][crlf]PATCH / HTTP/1.1[crlf]Host: [host][c
 
 ## 18. CPU dan RAM
 
-King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN. 100 % = satu core.
+King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN, rules mati, Speedtest by Ookla dari PC di LAN. 100 % = satu core.
 
 | Kondisi | RAM diam | CPU speed penuh |
 |---|---|---|
-| Manual, SSH + TLS | ~20 MB | 139 % di 117 Mbps |
-| Manual, Xray Trojan WS TLS | ~70 MB | 113 % di 90 Mbps |
-| Balance, 2 akun Xray | ~57 MB (1.7.1: ~105 MB) | 162 % di 122 Mbps |
+| Manual, SSH + TLS | ~31 MB | 124 % di 88 Mbps |
+| Manual, Xray Trojan WS TLS | ~29 MB | 105 % di 93 Mbps |
+| Balance, 2 akun Xray | ~31 MB (1.7.1: ~105 MB) | 116 % di 94 Mbps |
 
+- Jalurnya mentok di sekitar 94 Mbps; core router masih tersisa.
 - Akun SSH dan ZiVPN hanya menambah beberapa MB. Tailscale ~35–50 MB.
 - Di S905X dan sejenisnya, Balance 80–100 Mbps bisa memakai 1,5–2 core.
-- Rule-set: sekitar 85 byte RAM per entri (224 ribu entri ≈ 19 MB). Tidak dimuat saat Use rules mati.
+- Rule-set: daftar iklan 224 ribu entri menambah sekitar 18 MB. Tidak dimuat saat Use rules mati.
 
 ## 19. Masalah umum
 
