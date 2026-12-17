@@ -24,9 +24,9 @@ feature, setting and payload tag is explained there.
 
 ## Preview
 
-![Dashboard](docs/screenshots/dashboard-v1.7.0.png)
+![Dashboard](docs/screenshots/dashboard-v1.9.0.png)
 
-Dashboard (v1.7.0 shown, same look in v1.8.0) on ImmortalWrt with the router's own LuCI theme, accounts in Balance. Public IP, ISP, domains and ports are blurred.
+Dashboard (v1.9.0) on ImmortalWrt with the router's own LuCI theme, two Xray accounts in Balance. Public IP and ISP are blurred.
 
 ## Features
 

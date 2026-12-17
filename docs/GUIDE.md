@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.8.2**.
+Every feature up to **version 1.9.0**.
 
 ## Contents
 
@@ -35,13 +35,14 @@ A tunnel client for OpenWrt and ImmortalWrt, controlled from LuCI (**Services �
 
 - **SSH**: Payload, TLS/SNI, WebSocket, Enhanced and SlowDNS.
 - **ZiVPN**: host, port and password.
-- **Xray**: VLESS, VMess, Trojan.
+- **Xray**: VLESS, VMess, Trojan, built in.
+- **Zashboard**: live traffic, connections, rules and log, built in.
 
 ## 2. Requirements
 
 - OpenWrt or ImmortalWrt **23.05 or newer**.
 - Architectures: `aarch64_generic`, `aarch64_cortex-a53`, `aarch64_cortex-a72`, `arm_cortex-a7`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a9`, `arm_cortex-a9_vfpv3-d16`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, `mips_24kc`, `x86_64`.
-- About **13 MB** flash and **64 MB** RAM free. The Xray add-on needs about **30 MB** more flash.
+- About **16 MB** flash and **64 MB** RAM free. Xray and Zashboard are included, no add-on.
 
 Check your architecture:
 
@@ -56,13 +57,11 @@ opkg print-architecture  # OpenWrt 23.05 and 24.10
 2. Install:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Open **Services › Tomato Tunnel**.
-
-Xray accounts need the **Xray add-on**: **Settings › About & update › Install Xray**, or the button in an Xray account.
 
 > With OpenClash or PassWall, never run both in TUN mode. Set Tomato Tunnel to **SOCKS5 only** and use `127.0.0.1:1080` there.
 
@@ -71,8 +70,8 @@ Xray accounts need the **Xray add-on**: **Settings › About & update › Instal
 Tunnel, bot, routes and firewall are cleaned up automatically. No reboot needed.
 
 ```sh
-apk del luci-app-tomato-tunnel tomato-tunnel-xray       # OpenWrt 25.x
-opkg remove luci-app-tomato-tunnel tomato-tunnel-xray   # OpenWrt 23.05 / 24.10
+apk del luci-app-tomato-tunnel       # OpenWrt 25.x
+opkg remove luci-app-tomato-tunnel   # OpenWrt 23.05 / 24.10
 ```
 
 Accounts and settings are kept. To remove them:
@@ -106,8 +105,6 @@ To connect at boot: **Settings › General › Start on boot**.
 | SSH + SlowDNS | SSH over DNS (dnstt) |
 | SSH + Payload + SlowDNS | Payload through SlowDNS |
 
-Other combinations: **Custom combination**.
-
 Fields:
 
 - **Bug host**: TLS SNI and `[bug]` in the payload.
@@ -118,7 +115,7 @@ Fields:
 - **UDPGW port**: UDP for games and calls (default `7300`, `0` = off).
 - **Allow insecure**: skip the certificate check (on by default, usual for bug hosts).
 - **SlowDNS**: NS, public key, record type, resolver, EDNS0 size and KCP window.
-  - **Record type**: Automatic tries each type. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX, SRV. HTTPS is fastest, A and AAAA slowest.
+  - **Record type**: Automatic tries each type. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX, SRV.
   - **Resolver**: **Auto** (operator DNS from the modem), Cloudflare DoH, or a custom one (`1.2.3.4`, `1.2.3.4:53`, `https://…`, `dot:host:853`).
   - **EDNS0 size** (512–4096, default 1400) and **KCP window** (default 512): leave the defaults.
   - **UDP sockets** (1, 2 or 4, default 1): UDP ports for queries. Faster on some networks, stalls on others.
@@ -132,10 +129,10 @@ Host, UDP port, password. TCP and UDP.
 
 ### Xray
 
-VLESS, VMess or Trojan over TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with TLS or REALITY. TCP and UDP. Paste the link in **Import from link**. Needs the Xray add-on.
+VLESS, VMess or Trojan over TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with TLS or none. TCP and UDP. Paste the link in **Import from link**.
 
 - **Over SlowDNS**: Xray over DNS (Tomato 3.8+ servers), with WebSocket, HTTPUpgrade or XHTTP. Same fields as SSH SlowDNS.
-- **Payload**: the payload goes first, then Xray's own request. TCP, WebSocket or HTTPUpgrade with Security None or TLS (not REALITY, gRPC, XHTTP or SlowDNS).
+- **Payload**: the payload goes first, then Xray's own request. TCP, WebSocket or HTTPUpgrade with Security None or TLS (not gRPC, XHTTP or SlowDNS).
   - **Enhanced**: sent in parts at `[split]`, replies dropped until `101`.
   - **Send payload** (TLS only): **Inside TLS** (usual) or **Before TLS**.
   - **Bug host**, **Payload text** (same tags as SSH, empty = a simple GET), **[split] delay**, **Remote proxy**, **User-Agent**.
@@ -150,23 +147,29 @@ VLESS, VMess or Trojan over TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with TLS
 
 ## 6. Accounts tab
 
-**+ Add account**, **Import**, **Share link**, **Export / Restore** (.json), and per account **Edit**, **Delete**, **Test**. Drag to reorder; Fallback follows this order.
+- **Mode**: Manual, Fallback, Auto, Balance. The bolt icon tests every account with a real login.
+- **+ Add account**, **Import**, **Share link**, **Backup / restore** (.json), and per account **Edit**, **Delete**, **Test**.
+- Click a card to switch without dropping. Drag to reorder; Fallback follows this order.
+- Card colours: SSH teal, SlowDNS purple, ZiVPN orange, VLESS blue, VMess indigo, Trojan pink.
 
 ## 7. Dashboard tab
 
-- **Status**: state, account, uptime, **Start / Restart / Stop / Change IP**.
-- **Numbers**: live speed, downloaded, uploaded, ping, today, public IP.
-- **Traffic**: last 60 seconds.
-- **Accounts**: mode buttons, bolt icon = test every account with a real login. Click a card to switch without dropping. Card colours: SSH teal, SlowDNS purple, ZiVPN orange, VLESS blue, VMess indigo, Trojan pink.
+- **Status**: state, account, uptime, **Start / Restart / Stop / Change IP / Zashboard**.
+- **Numbers**: live speed, downloaded, uploaded, ping, today. The public IP is partly hidden.
+- **Site check**: Google, YouTube, WhatsApp, Instagram, TikTok and Netflix through the tunnel, every 5 minutes while the page is open.
 - **Modems**: IP and Change IP per modem (with more than one).
 - **Balance**: speed, share, ping and connections per account (Balance mode).
-- **Recent log**.
 
-### Connections tab
+Switching accounts and the mode is in the [Accounts tab](#6-accounts-tab) or in Zashboard.
 
-Live connections: device, site, account, speed, total, time. Can be filtered.
+### Zashboard
 
-When [Rules](#13-rules) are on, the **Rule** column shows the rule that caught each connection, colored by its action. Click it to open the rule. Blocked rows stay for 1 minute.
+Live traffic, connections, rules and log, built in. Replaces the Connections tab of 1.8.x.
+
+- Open it with the **Zashboard** button on the Dashboard. It opens already connected, no setup screen.
+- **Proxies**: switch account and mode. **Connections**: device, site, account, rule, speed; close one or all. **Rules**: the rules in use. **Logs**: the tunnel log.
+- **Settings › Zashboard**: **Clash API** on/off (off = no extra RAM), **Listen on** LAN or the router only, **Port** (default `9696`), **Secret** (made on first start).
+- WAN stays closed by the firewall. Buttons that do not apply to Tomato Tunnel (core upgrade, TUN, ports, GEO update…) are hidden.
 
 ## 8. Modes: Manual, Fallback, Auto, Balance
 
@@ -349,7 +352,8 @@ Each line: **time**, **days**, **action**, value, **until**.
 ### Telegram, Appearance, About & update
 
 - **Telegram**: [section 14](#14-telegram-bot).
-- **Appearance**: seven banners (Christmas is new), your own image (JPG/PNG/WebP, ~1200×200, max 500 KB), or none.
+- **Appearance**: six banners (Happy New Year is new), your own image (JPG/PNG/WebP, ~1200×200, max 500 KB), or none.
+- **Zashboard**: [section 7](#zashboard).
 - **About & update**: [section 16](#16-update).
 
 ## 13. Rules
@@ -393,10 +397,6 @@ Domain or IP lists from a link (`https://…`) or a file on the router.
 - To change the entries: edit the list at its link or file, then **Update all**. The copy in `/etc/tomato-tunnel/rulesets/` is replaced on every update, do not edit it.
 - Put your own files in `/etc/tomato-tunnel/lists/`; they are kept on sysupgrade.
 
-### Check a site
-
-Type a site or IP to see which rule catches it. Uses the saved rules.
-
 ### Example: block ads
 
 1. **Add rule-set**: Name `Ads`, Link `https://big.oisd.nl/domainswild2`.
@@ -438,7 +438,10 @@ Level (Info, Debug, Errors), auto-scroll, download, clear.
 
 ## 16. Update
 
-**Settings › About & update** installs new releases from GitHub, settings kept. Channel Stable or Beta. The Xray add-on updates too.
+**Settings › About & update** installs new releases from GitHub, settings kept. Channel Stable or Beta.
+
+- Checked once a day. Notice only, never installs by itself.
+- Downloads go through the tunnel when it is connected. Every file is downloaded and checked (SHA256) first, then installed in one go.
 
 ## 17. Payload tags
 
@@ -533,6 +536,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode, rules off, Speedtest by Ookla fr
 | 1.8.0 | Lighter and safer on small routers, clean uninstall, faster reconnect, Christmas banner |
 | 1.8.1 | Rules (Tunnel, Direct, Block per site, rule-sets from a link or file, Clash import), Rule column in Connections, HiLink Change IP by network scan, SlowDNS UDP sockets default 1 |
 | 1.8.2 | Rule-sets download through the tunnel, Upload file for rule-sets, Clash import from a file |
+| 1.9.0 | Xray built in (no add-on, about 100 MB less RAM), Zashboard built in (replaces the Connections tab), Site check on the Dashboard, rule-sets use a third of the RAM, safer update, Happy New Year banner |
 
 ---
 

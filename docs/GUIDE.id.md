@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.8.2**. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Semua fitur sampai **versi 1.9.0**. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -35,13 +35,14 @@ Aplikasi tunnel untuk OpenWrt dan ImmortalWrt, diatur lewat LuCI (**Services ›
 
 - **SSH**: Payload, TLS/SNI, WebSocket, Enhanced, dan SlowDNS.
 - **ZiVPN**: host, port, dan password.
-- **Xray**: VLESS, VMess, Trojan.
+- **Xray**: VLESS, VMess, Trojan, sudah bawaan.
+- **Zashboard**: traffic, koneksi, rule, dan log secara live, sudah bawaan.
 
 ## 2. Kebutuhan
 
 - OpenWrt atau ImmortalWrt **23.05 atau lebih baru**.
 - Arsitektur: `aarch64_generic`, `aarch64_cortex-a53`, `aarch64_cortex-a72`, `arm_cortex-a7`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a9`, `arm_cortex-a9_vfpv3-d16`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, `mips_24kc`, `x86_64`.
-- Sekitar **13 MB** flash dan **64 MB** RAM kosong. Add-on Xray butuh sekitar **30 MB** flash lagi.
+- Sekitar **16 MB** flash dan **64 MB** RAM kosong. Xray dan Zashboard sudah termasuk, tanpa add-on.
 
 Cek arsitektur:
 
@@ -56,13 +57,11 @@ opkg print-architecture  # OpenWrt 23.05 dan 24.10
 2. Pasang:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Buka **Services › Tomato Tunnel**.
-
-Akun Xray butuh **add-on Xray**: **Settings › About & update › Install Xray**, atau tombol di akun Xray.
 
 > Kalau memakai OpenClash atau PassWall, jangan sama-sama mode TUN. Set Tomato Tunnel ke **SOCKS5 only** dan pakai `127.0.0.1:1080` di sana.
 
@@ -71,8 +70,8 @@ Akun Xray butuh **add-on Xray**: **Settings › About & update › Install Xray*
 Tunnel, bot, routing, dan firewall dibersihkan otomatis. Tidak perlu reboot.
 
 ```sh
-apk del luci-app-tomato-tunnel tomato-tunnel-xray       # OpenWrt 25.x
-opkg remove luci-app-tomato-tunnel tomato-tunnel-xray   # OpenWrt 23.05 / 24.10
+apk del luci-app-tomato-tunnel       # OpenWrt 25.x
+opkg remove luci-app-tomato-tunnel   # OpenWrt 23.05 / 24.10
 ```
 
 Akun dan pengaturan tetap disimpan. Untuk menghapusnya:
@@ -106,8 +105,6 @@ Supaya tersambung saat router menyala: **Settings › General › Start on boot*
 | SSH + SlowDNS | SSH lewat DNS (dnstt) |
 | SSH + Payload + SlowDNS | Payload lewat SlowDNS |
 
-Kombinasi lain: **Custom combination**.
-
 Kolom:
 
 - **Bug host**: SNI TLS dan `[bug]` di payload.
@@ -118,7 +115,7 @@ Kolom:
 - **UDPGW port**: UDP untuk game dan telepon (default `7300`, `0` = mati).
 - **Allow insecure**: lewati cek sertifikat (default nyala, biasa untuk bug host).
 - **SlowDNS**: NS, public key, jenis record, resolver, ukuran EDNS0, dan KCP window.
-  - **Record type**: Automatic mencoba tiap jenis. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX, SRV. HTTPS paling cepat, A dan AAAA paling lambat.
+  - **Record type**: Automatic mencoba tiap jenis. TXT, NULL, CNAME, HTTPS, SVCB, DNSKEY, A, AAAA, NS, MX, SRV.
   - **Resolver**: **Auto** (DNS operator dari modem), Cloudflare DoH, atau isi sendiri (`1.2.3.4`, `1.2.3.4:53`, `https://…`, `dot:host:853`).
   - **EDNS0 size** (512–4096, bawaan 1400) dan **KCP window** (bawaan 512): biarkan bawaan.
   - **UDP sockets** (1, 2, atau 4, bawaan 1): jumlah port UDP untuk query. Bisa lebih cepat di sebagian jaringan, tersendat di jaringan lain.
@@ -132,10 +129,10 @@ Host, port UDP, password. TCP dan UDP.
 
 ### Xray
 
-VLESS, VMess, atau Trojan lewat TCP, WebSocket, HTTPUpgrade, gRPC, atau XHTTP, dengan TLS atau REALITY. TCP dan UDP. Tempel link di **Import from link**. Butuh add-on Xray.
+VLESS, VMess, atau Trojan lewat TCP, WebSocket, HTTPUpgrade, gRPC, atau XHTTP, dengan TLS atau tanpa TLS. TCP dan UDP. Tempel link di **Import from link**.
 
 - **Over SlowDNS**: Xray lewat DNS (server Tomato 3.8+), dengan WebSocket, HTTPUpgrade, atau XHTTP. Kolom sama seperti SSH SlowDNS.
-- **Payload**: payload dikirim dulu, lalu request milik Xray. Untuk TCP, WebSocket, atau HTTPUpgrade dengan Security None atau TLS (bukan REALITY, gRPC, XHTTP, atau SlowDNS).
+- **Payload**: payload dikirim dulu, lalu request milik Xray. Untuk TCP, WebSocket, atau HTTPUpgrade dengan Security None atau TLS (bukan gRPC, XHTTP, atau SlowDNS).
   - **Enhanced**: kirim per bagian di `[split]`, balasan dibuang sampai `101`.
   - **Send payload** (khusus TLS): **Inside TLS** (biasanya) atau **Before TLS**.
   - **Bug host**, **Payload text** (tag sama seperti SSH, kosong = GET sederhana), **[split] delay**, **Remote proxy**, **User-Agent**.
@@ -150,23 +147,29 @@ VLESS, VMess, atau Trojan lewat TCP, WebSocket, HTTPUpgrade, gRPC, atau XHTTP, d
 
 ## 6. Tab Accounts
 
-**+ Add account**, **Import**, **Share link**, **Export / Restore** (.json), dan per akun **Edit**, **Delete**, **Test**. Geser untuk mengurutkan; Fallback mengikuti urutan ini.
+- **Mode**: Manual, Fallback, Auto, Balance. Ikon petir = tes semua akun dengan login sungguhan.
+- **+ Add account**, **Import**, **Share link**, **Backup / restore** (.json), dan per akun **Edit**, **Delete**, **Test**.
+- Klik kartu untuk pindah tanpa putus. Geser untuk mengurutkan; Fallback mengikuti urutan ini.
+- Warna kartu: SSH hijau toska, SlowDNS ungu, ZiVPN oranye, VLESS biru, VMess nila, Trojan merah muda.
 
 ## 7. Tab Dashboard
 
-- **Status**: kondisi, akun, lama tersambung, **Start / Restart / Stop / Change IP**.
-- **Angka**: speed live, download, upload, ping, hari ini, IP publik.
-- **Traffic**: 60 detik terakhir.
-- **Accounts**: tombol mode, ikon petir = tes semua akun dengan login sungguhan. Klik kartu untuk pindah tanpa putus. Warna kartu: SSH hijau toska, SlowDNS ungu, ZiVPN oranye, VLESS biru, VMess nila, Trojan merah muda.
+- **Status**: kondisi, akun, lama tersambung, **Start / Restart / Stop / Change IP / Zashboard**.
+- **Angka**: speed live, download, upload, ping, hari ini. IP publik sebagian disamarkan.
+- **Site check**: Google, YouTube, WhatsApp, Instagram, TikTok, dan Netflix lewat tunnel, tiap 5 menit selama halaman terbuka.
 - **Modems**: IP dan Change IP per modem (kalau lebih dari satu).
 - **Balance**: speed, porsi, ping, dan koneksi per akun (mode Balance).
-- **Recent log**.
 
-### Tab Connections
+Pindah akun dan mode ada di [tab Accounts](#6-tab-accounts) atau di Zashboard.
 
-Koneksi aktif: perangkat, situs, akun, speed, total, waktu. Bisa disaring.
+### Zashboard
 
-Saat [Rules](#13-rules) nyala, kolom **Rule** menampilkan rule yang menangkap koneksi itu, berwarna sesuai aksinya. Klik untuk membukanya. Baris Blocked tetap tampil 1 menit.
+Traffic, koneksi, rule, dan log secara live, sudah bawaan. Menggantikan tab Connections di 1.8.x.
+
+- Buka lewat tombol **Zashboard** di Dashboard. Langsung tersambung, tanpa layar setup.
+- **Proxies**: pindah akun dan mode. **Connections**: perangkat, situs, akun, rule, speed; tutup satu atau semua. **Rules**: rule yang dipakai. **Logs**: log tunnel.
+- **Settings › Zashboard**: **Clash API** nyala/mati (mati = tanpa RAM tambahan), **Listen on** LAN atau router saja, **Port** (bawaan `9696`), **Secret** (dibuat saat start pertama).
+- WAN tetap ditutup firewall. Tombol yang tidak berlaku untuk Tomato Tunnel (upgrade core, TUN, port, update GEO…) disembunyikan.
 
 ## 8. Mode: Manual, Fallback, Auto, Balance
 
@@ -349,7 +352,8 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 ### Telegram, Appearance, About & update
 
 - **Telegram**: [bagian 14](#14-bot-telegram).
-- **Appearance**: tujuh banner (Christmas baru), gambar sendiri (JPG/PNG/WebP, ~1200×200, maks 500 KB), atau tanpa banner.
+- **Appearance**: enam banner (Happy New Year baru), gambar sendiri (JPG/PNG/WebP, ~1200×200, maks 500 KB), atau tanpa banner.
+- **Zashboard**: [bagian 7](#zashboard).
 - **About & update**: [bagian 16](#16-update).
 
 ## 13. Rules
@@ -393,10 +397,6 @@ Daftar domain atau IP dari link (`https://…`) atau file di router.
 - Mengubah isi: edit daftar di link atau file sumbernya, lalu **Update all**. Salinan di `/etc/tomato-tunnel/rulesets/` diganti setiap update, jangan diedit.
 - File sendiri taruh di `/etc/tomato-tunnel/lists/`, ikut tersimpan saat sysupgrade.
 
-### Check a site
-
-Ketik situs atau IP untuk melihat rule yang menangkapnya. Memakai rule yang sudah disimpan.
-
 ### Contoh: blokir iklan
 
 1. **Add rule-set**: Name `Ads`, Link `https://big.oisd.nl/domainswild2`.
@@ -438,7 +438,10 @@ Level (Info, Debug, Errors), auto-scroll, unduh, hapus.
 
 ## 16. Update
 
-**Settings › About & update** memasang rilis baru dari GitHub, pengaturan tetap. Channel Stable atau Beta. Add-on Xray ikut diperbarui.
+**Settings › About & update** memasang rilis baru dari GitHub, pengaturan tetap. Channel Stable atau Beta.
+
+- Dicek sekali sehari. Hanya pemberitahuan, tidak pernah memasang sendiri.
+- Unduhan lewat tunnel kalau tunnel tersambung. Semua file diunduh dan dicek (SHA256) dulu, baru dipasang sekaligus.
 
 ## 17. Tag payload
 
@@ -533,6 +536,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN, rules mati, Speedtest by Ookla d
 | 1.8.0 | Lebih ringan dan aman di router kecil, uninstall bersih, reconnect lebih cepat, banner Natal |
 | 1.8.1 | Rules (Tunnel, Direct, Block per situs, rule-set dari link atau file, import Clash), kolom Rule di Connections, Change IP HiLink lewat pindai jaringan, SlowDNS UDP sockets bawaan 1 |
 | 1.8.2 | Unduhan rule-set lewat tunnel, Upload file untuk rule-set, import Clash dari file |
+| 1.9.0 | Xray bawaan (tanpa add-on, RAM sekitar 100 MB lebih hemat), Zashboard bawaan (menggantikan tab Connections), Site check di Dashboard, rule-set cuma butuh sepertiga RAM, update lebih aman, banner Happy New Year |
 
 ---
 
