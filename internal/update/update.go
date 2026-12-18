@@ -19,14 +19,18 @@ import (
 )
 
 const (
-	PkgName  = "luci-app-tomato-tunnel"
-	XrayPkg  = "tomato-tunnel-xray"
-	XrayPath = "/usr/libexec/tomato-tunnel/xray"
-	XrayNeed = 40 << 20
+	PkgName    = "luci-app-tomato-tunnel"
+	OldXrayPkg = "tomato-tunnel-xray"
+	OldZashPkg = "tomato-tunnel-zashboard"
 )
 
-func XrayInstalled() bool {
-	st, err := os.Stat(XrayPath)
+var (
+	OldXrayPath = "/usr/libexec/tomato-tunnel/xray"
+	OldZashPath = "/usr/share/tomato-tunnel/zashboard/index.html"
+)
+
+func OldXrayInstalled() bool {
+	st, err := os.Stat(OldXrayPath)
 	return err == nil && st.Mode().IsRegular()
 }
 
@@ -38,30 +42,44 @@ func freeBytes(path string) (int64, bool) {
 	return int64(fs.Bavail) * int64(fs.Bsize), true
 }
 
-func InstallXray(cl *http.Client, r *Result, w io.Writer) error {
-	if free, ok := freeBytes("/usr/libexec"); ok && free < XrayNeed {
-		return fmt.Errorf("not enough flash space: %d MB free, Xray needs about %d MB", free>>20, XrayNeed>>20)
+func pkgRemove(name string, w io.Writer) error {
+	mgr, _ := PkgManager()
+	var err error
+	if mgr == "apk" {
+		err = runPkg(w, "apk", "del", name)
+	} else {
+		err = runPkg(w, "opkg", "remove", name)
 	}
-	if err := installPkg(cl, r, XrayPkg, w); err != nil {
-		return err
+	if err != nil {
+		return fmt.Errorf("%s failed: %v", mgr, err)
 	}
-	fmt.Fprintf(w, "installed Xray from v%s\n", r.Latest)
 	return nil
 }
 
-func RemoveXray(w io.Writer) error {
-	mgr, _ := PkgManager()
-	var cmd *exec.Cmd
-	if mgr == "apk" {
-		cmd = exec.Command("apk", "del", XrayPkg)
-	} else {
-		cmd = exec.Command("opkg", "remove", XrayPkg)
+func OldZashInstalled() bool {
+	st, err := os.Stat(OldZashPath)
+	return err == nil && st.Mode().IsRegular()
+}
+
+func RemoveOldZash(w io.Writer) error {
+	if !OldZashInstalled() {
+		return nil
 	}
-	cmd.Stdout, cmd.Stderr = w, w
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s failed: %v", mgr, err)
+	if err := pkgRemove(OldZashPkg, w); err != nil {
+		return err
 	}
-	fmt.Fprintln(w, "removed Xray")
+	fmt.Fprintln(w, "removed the old Zashboard add-on (Zashboard is built in since 1.9.0)")
+	return nil
+}
+
+func RemoveOldXray(w io.Writer) error {
+	if !OldXrayInstalled() {
+		return nil
+	}
+	if err := pkgRemove(OldXrayPkg, w); err != nil {
+		return err
+	}
+	fmt.Fprintln(w, "removed the old Xray add-on (Xray is built in since 1.9.0)")
 	return nil
 }
 
@@ -214,81 +232,151 @@ func PkgManager() (string, []string) {
 }
 
 func Install(cl *http.Client, r *Result, w io.Writer) error {
-	xr := XrayInstalled()
-	if err := installPkg(cl, r, PkgName, w); err != nil {
+	main, err := pick(r, PkgName)
+	if err != nil {
 		return err
 	}
-	if xr {
-		if err := installPkg(cl, r, XrayPkg, w); err != nil {
-			fmt.Fprintf(w, "Xray add-on not updated: %v\n", err)
-		}
+	list := []*Asset{main}
+	files, err := fetch(cl, r, list, w)
+	defer cleanup(files)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "all packages downloaded, installing\n")
+	if err := pkgInstall(files, w); err != nil {
+		return err
 	}
 	fmt.Fprintf(w, "installed v%s\n", r.Latest)
+	if err := RemoveOldXray(w); err != nil {
+		fmt.Fprintf(w, "old Xray add-on not removed: %v\n", err)
+	}
+	if err := RemoveOldZash(w); err != nil {
+		fmt.Fprintf(w, "old Zashboard add-on not removed: %v\n", err)
+	}
 	return nil
 }
 
-func installPkg(cl *http.Client, r *Result, name string, w io.Writer) error {
+func pick(r *Result, name string) (*Asset, error) {
 	mgr, archs := PkgManager()
 	ext := ".ipk"
 	if mgr == "apk" {
 		ext = ".apk"
 	}
-	var pkg, sums *Asset
-	for _, arch := range archs {
+	for _, arch := range append(archs, "all") {
 		for i, a := range r.Assets {
 			if strings.HasPrefix(a.Name, name+"_") && strings.HasSuffix(a.Name, "_"+arch+ext) {
-				pkg = &r.Assets[i]
-				break
+				return &r.Assets[i], nil
 			}
 		}
-		if pkg != nil {
-			break
-		}
 	}
+	return nil, fmt.Errorf("release v%s has no %s %s package for %s", r.Latest, name, ext, strings.Join(archs, "/"))
+}
+
+var (
+	tmpDir     = "/tmp"
+	retryPause = 3 * time.Second
+)
+
+func fetch(cl *http.Client, r *Result, list []*Asset, w io.Writer) ([]string, error) {
+	var sums *Asset
 	for i, a := range r.Assets {
 		if a.Name == "sha256sums.txt" || a.Name == "sha256sums" {
 			sums = &r.Assets[i]
 		}
 	}
-	if pkg == nil {
-		return fmt.Errorf("release v%s has no %s %s package for %s", r.Latest, name, ext, strings.Join(archs, "/"))
-	}
 	if sums == nil {
-		return fmt.Errorf("release v%s has no sha256sums.txt, refusing to install", r.Latest)
+		return nil, fmt.Errorf("release v%s has no sha256sums.txt, refusing to install", r.Latest)
 	}
-	fmt.Fprintf(w, "downloading %s\n", pkg.Name)
-	dst := "/tmp/" + filepath.Base(pkg.Name)
-	sum, err := download(cl, pkg.URL, dst)
-	if err != nil {
+	var total int64
+	for _, a := range list {
+		total += a.Size
+	}
+	if free, ok := freeBytes(tmpDir); ok && total > 0 && free < total+4<<20 {
+		return nil, fmt.Errorf("not enough free RAM in %s: %d MB free, the download needs about %d MB", tmpDir, free>>20, (total+4<<20)>>20)
+	}
+	var body []byte
+	err := retry(w, "sha256sums.txt", func() error {
+		resp, err := cl.Get(sums.URL)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			return fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		body, err = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		return err
-	}
-	resp, err := cl.Get(sums.URL)
+	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	resp.Body.Close()
-	want := ""
-	for _, line := range strings.Split(string(body), "\n") {
-		f := strings.Fields(line)
-		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == pkg.Name {
-			want = strings.ToLower(f[0])
+	var files []string
+	for _, a := range list {
+		want := ""
+		for _, line := range strings.Split(string(body), "\n") {
+			f := strings.Fields(line)
+			if len(f) == 2 && strings.TrimPrefix(f[1], "*") == a.Name {
+				want = strings.ToLower(f[0])
+			}
+		}
+		if want == "" {
+			return files, fmt.Errorf("sha256sums.txt has no line for %s, refusing to install", a.Name)
+		}
+		dst := filepath.Join(tmpDir, filepath.Base(a.Name))
+		fmt.Fprintf(w, "downloading %s (%d KB)\n", a.Name, a.Size>>10)
+		var sum string
+		err := retry(w, a.Name, func() error {
+			var err error
+			sum, err = download(cl, a.URL, dst)
+			if err == nil && sum != want {
+				os.Remove(dst)
+				err = fmt.Errorf("SHA256 mismatch (got %s, want %s)", sum, want)
+			}
+			return err
+		})
+		if err != nil {
+			return files, err
+		}
+		files = append(files, dst)
+		fmt.Fprintf(w, "SHA256 OK %s\n", a.Name)
+	}
+	return files, nil
+}
+
+func retry(w io.Writer, what string, f func() error) error {
+	var err error
+	for try := 1; try <= 3; try++ {
+		if err = f(); err == nil {
+			return nil
+		}
+		if try < 3 {
+			fmt.Fprintf(w, "%s: %v, retrying (%d/3)\n", what, err, try+1)
+			time.Sleep(retryPause)
 		}
 	}
-	if want == "" || want != sum {
-		os.Remove(dst)
-		return fmt.Errorf("SHA256 mismatch for %s (got %s, want %s)", pkg.Name, sum, want)
+	return fmt.Errorf("%s: %v", what, err)
+}
+
+func cleanup(files []string) {
+	for _, f := range files {
+		os.Remove(f)
 	}
-	fmt.Fprintf(w, "SHA256 OK %s\n", sum)
-	var cmd *exec.Cmd
-	if mgr == "apk" {
-		cmd = exec.Command("apk", "add", "--allow-untrusted", dst)
-	} else {
-		cmd = exec.Command("opkg", "install", dst)
-	}
+}
+
+var runPkg = func(w io.Writer, name string, args ...string) error {
+	cmd := exec.Command(name, args...)
 	cmd.Stdout, cmd.Stderr = w, w
-	err = cmd.Run()
-	os.Remove(dst)
+	return cmd.Run()
+}
+
+func pkgInstall(files []string, w io.Writer) error {
+	mgr, _ := PkgManager()
+	var err error
+	if mgr == "apk" {
+		err = runPkg(w, "apk", append([]string{"add", "--allow-untrusted"}, files...)...)
+	} else {
+		err = runPkg(w, "opkg", append([]string{"install"}, files...)...)
+	}
 	if err != nil {
 		return fmt.Errorf("%s failed: %v", mgr, err)
 	}
@@ -310,7 +398,9 @@ func download(cl *http.Client, url, dst string) (string, error) {
 	}
 	h := sha256.New()
 	_, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, 64<<20))
-	f.Close()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
 	if err != nil {
 		os.Remove(dst)
 		return "", err

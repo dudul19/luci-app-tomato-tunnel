@@ -73,7 +73,7 @@ tun_up() {
 	self_up
 	fw_allow
 	acct_up
-	if ! have_nft; then
+	if ! fw4_forward && command -v iptables >/dev/null 2>&1; then
 		iptables -C FORWARD -i "$LAN" -o "$TUN" -j ACCEPT 2>/dev/null || iptables -I FORWARD -i "$LAN" -o "$TUN" -j ACCEPT
 		iptables -C FORWARD -i "$TUN" -o "$LAN" -j ACCEPT 2>/dev/null || iptables -I FORWARD -i "$TUN" -o "$LAN" -j ACCEPT
 	fi
@@ -81,19 +81,24 @@ tun_up() {
 }
 
 ts_up() {
-	case "$(uci -q get tomato-tunnel.main.tailscale)" in 0|off) return 0 ;; esac
 	[ -x /usr/sbin/tailscaled ] || return 0
 	for fam in -4 -6; do
 		ip $fam rule add pref $PREF_TS lookup 52 suppress_prefixlength 0 2>/dev/null
+	done
+	case "$(uci -q get tomato-tunnel.main.tailscale)" in
+	0|off) log "Tailscale goes direct, tailnet reachable from LAN"; return 0 ;;
+	esac
+	for fam in -4 -6; do
 		ip $fam rule add pref $PREF_TS fwmark $TSMARK lookup $TABLE 2>/dev/null
 		ip $fam rule add pref $PREF_TS iif tailscale0 lookup $TABLE 2>/dev/null
 	done
 	log "Tailscale goes through the tunnel"
 }
 
+fw4_forward() { have_nft && nft list chain inet fw4 forward >/dev/null 2>&1; }
+
 fw_allow() {
-	have_nft || return 0
-	nft list chain inet fw4 forward >/dev/null 2>&1 || return 0
+	fw4_forward || return 0
 	nft list chain inet fw4 forward | grep -q tomato-tunnel-rt && return 0
 	nft insert rule inet fw4 forward iifname "$TUN" counter accept comment "tomato-tunnel-rt"
 	nft insert rule inet fw4 forward oifname "$TUN" counter accept comment "tomato-tunnel-rt"

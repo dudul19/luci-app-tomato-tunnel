@@ -21,6 +21,33 @@ type Logger struct {
 	path  string
 	level int
 	echo  bool
+	subs  map[chan Line]struct{}
+}
+
+type Line struct {
+	Level string
+	Text  string
+}
+
+func (l *Logger) Subscribe() (chan Line, func()) {
+	ch := make(chan Line, 64)
+	l.mu.Lock()
+	if l.subs == nil {
+		l.subs = map[chan Line]struct{}{}
+	}
+	l.subs[ch] = struct{}{}
+	l.mu.Unlock()
+	return ch, func() {
+		l.mu.Lock()
+		delete(l.subs, ch)
+		l.mu.Unlock()
+	}
+}
+
+func (l *Logger) Lines() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.lines...)
 }
 
 func New(path string, max int, echo bool) *Logger {
@@ -61,16 +88,16 @@ func (l *Logger) logf(level int, tag, format string, a ...any) {
 	}
 	msg := fmt.Sprintf(format, a...)
 	msg = strings.ReplaceAll(msg, "\n", " ")
-	mark := ""
+	mark, lv := "", "info"
 	switch level {
 	case Error:
-		mark = "ERR "
+		mark, lv = "ERR ", "error"
 	case Debug:
-		mark = "DBG "
+		mark, lv = "DBG ", "debug"
 	case okLevel:
 		mark, level = "OK ", Info
 	case warnLevel:
-		mark, level = "WRN ", Info
+		mark, level, lv = "WRN ", Info, "warning"
 	case msgLevel:
 		mark, level = "MSG ", Info
 	}
@@ -81,6 +108,12 @@ func (l *Logger) logf(level int, tag, format string, a ...any) {
 	}
 	if l.echo {
 		fmt.Fprintln(os.Stderr, line)
+	}
+	for ch := range l.subs {
+		select {
+		case ch <- Line{lv, fmt.Sprintf("%-8s %s%s", tag, mark, msg)}:
+		default:
+		}
 	}
 	if l.path != "" {
 		tmp := l.path + ".tmp"

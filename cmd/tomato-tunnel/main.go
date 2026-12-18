@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -37,7 +38,6 @@ usage:
   tomato-tunnel changeip-detect          list AT ports, ModemManager modems, ADB phones
   tomato-tunnel update check             check GitHub for a newer release (JSON)
   tomato-tunnel update install           download, verify and install it
-  tomato-tunnel xray install|remove      add or remove the Xray add-on (from GitHub)
   tomato-tunnel rules-check <site|ip>    which rule catches a site (JSON)
   tomato-tunnel ruleset-test <url>       download a rule-set and count it (JSON)
   tomato-tunnel ruleset-update [id|all]  download rule-sets now
@@ -148,11 +148,6 @@ func main() {
 			usage()
 		}
 		os.Exit(doUpdate(os.Args[2]))
-	case "xray":
-		if len(os.Args) < 3 {
-			usage()
-		}
-		os.Exit(doXray(os.Args[2]))
 	case "bot":
 		if err := bot.Run(config.DefaultPath, version); err != nil {
 			fmt.Fprintln(os.Stderr, "bot:", err)
@@ -272,52 +267,53 @@ func splitLines(s string) []string {
 	return out
 }
 
-func updateClient(cfg *config.Config) *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.Proxy = nil
-	if b, err := os.ReadFile(daemon.StatusFile); err == nil {
-		var st daemon.Status
-		if json.Unmarshal(b, &st) == nil && st.State == "connected" && time.Now().Unix()-st.Updated < 10 {
-			host := cfg.Main.SocksListen
-			if host == "0.0.0.0" || host == "" {
-				host = "127.0.0.1"
-			}
-			u, _ := url.Parse("socks5://" + net.JoinHostPort(host, strconv.Itoa(cfg.Main.SocksPort)))
-			tr.Proxy = http.ProxyURL(u)
-		}
+func tunnelState() (string, bool) {
+	b, err := os.ReadFile(daemon.StatusFile)
+	if err != nil {
+		return "", false
 	}
-	return &http.Client{Transport: tr, Timeout: 5 * time.Minute}
+	var st daemon.Status
+	if json.Unmarshal(b, &st) != nil || time.Now().Unix()-st.Updated >= 10 {
+		return "", false
+	}
+	return st.State, true
 }
 
-func doXray(cmd string) int {
-	switch cmd {
-	case "remove":
-		if err := update.RemoveXray(os.Stdout); err != nil {
-			fmt.Println("error:", err)
-			return 1
+var tunnelWait = 60 * time.Second
+
+func updateClient(cfg *config.Config, w io.Writer) (*http.Client, bool) {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	cl := &http.Client{Transport: tr, Timeout: 5 * time.Minute}
+	state, live := tunnelState()
+	if live && state != "connected" && state != "stopped" && w != io.Discard {
+		fmt.Fprintf(w, "waiting for the tunnel to connect (up to %d s)\n", int(tunnelWait.Seconds()))
+		for end := time.Now().Add(tunnelWait); time.Now().Before(end); {
+			time.Sleep(2 * time.Second)
+			if state, live = tunnelState(); !live || state == "connected" || state == "stopped" {
+				break
+			}
 		}
-		return 0
-	case "install":
-	default:
-		usage()
 	}
-	cfg, err := config.Load(config.DefaultPath)
-	if err != nil {
-		cfg = &config.Config{}
-		cfg.Main.UpdateRepo, cfg.Main.UpdateChannel, cfg.Main.SocksPort = config.Repo, "stable", 1080
+	if live && state == "connected" {
+		host := cfg.Main.SocksListen
+		if host == "0.0.0.0" || host == "" {
+			host = "127.0.0.1"
+		}
+		u, _ := url.Parse("socks5://" + net.JoinHostPort(host, strconv.Itoa(cfg.Main.SocksPort)))
+		tr.Proxy = http.ProxyURL(u)
+		fmt.Fprintln(w, "downloading through the tunnel")
+		return cl, true
 	}
-	cl := updateClient(cfg)
-	fmt.Println("checking GitHub")
-	r, err := update.Check(cl, cfg.Main.UpdateRepo, cfg.Main.UpdateChannel, version)
-	if err != nil {
-		fmt.Println("error:", err)
-		return 1
+	fmt.Fprintln(w, "the tunnel is not connected, trying the direct internet connection")
+	return cl, false
+}
+
+func explainNet(err error, viaTunnel bool) string {
+	if viaTunnel {
+		return err.Error()
 	}
-	if err := update.InstallXray(cl, r, os.Stdout); err != nil {
-		fmt.Println("error:", err)
-		return 1
-	}
-	return 0
+	return err.Error() + " (no internet without the tunnel? Connect the tunnel first, then try again)"
 }
 
 func doUpdate(cmd string) int {
@@ -328,10 +324,14 @@ func doUpdate(cmd string) int {
 		cfg.Main.UpdateChannel = "stable"
 		cfg.Main.SocksPort = 1080
 	}
-	cl := updateClient(cfg)
+	var w io.Writer = io.Discard
+	if cmd == "install" {
+		w = os.Stdout
+	}
+	cl, tun := updateClient(cfg, w)
 	r, err := update.Check(cl, cfg.Main.UpdateRepo, cfg.Main.UpdateChannel, version)
 	if err != nil {
-		r = &update.Result{Current: version, Error: err.Error(), Checked: time.Now().Unix()}
+		r = &update.Result{Current: version, Error: explainNet(err, tun), Checked: time.Now().Unix()}
 	}
 	switch cmd {
 	case "check":
@@ -352,7 +352,7 @@ func doUpdate(cmd string) int {
 			return 0
 		}
 		if err := update.Install(cl, r, os.Stdout); err != nil {
-			fmt.Println("error:", err)
+			fmt.Println("error:", explainNet(err, tun))
 			return 1
 		}
 		return 0

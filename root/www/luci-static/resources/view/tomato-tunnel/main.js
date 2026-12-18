@@ -9,6 +9,17 @@
 var CTL = '/usr/libexec/tomato-tunnel/ctl';
 var CONF = 'tomato-tunnel';
 var TG = 'https://t.me/dudulrealnofek';
+var THANKS = [
+	[ 'wegare', 'https://github.com/wegare123/stl', 'stl' ],
+	[ 'heiher', 'https://github.com/heiher/hev-socks5-tunnel', 'hev-socks5-tunnel' ],
+	[ 'David Fifield', 'https://www.bamsoftware.com/software/dnstt/', 'dnstt' ],
+	[ 'apernet', 'https://github.com/apernet/hysteria', 'Hysteria' ],
+	[ 'XTLS', 'https://github.com/XTLS/Xray-core', 'Xray-core' ],
+	[ 'Zephyruso', 'https://github.com/Zephyruso/zashboard', 'Zashboard' ],
+	[ 'Go team', 'https://pkg.go.dev/golang.org/x/crypto/ssh', 'x/crypto/ssh' ],
+	[ 'OpenWrt & ImmortalWrt', 'https://openwrt.org/', 'OpenWrt' ],
+	[ 'ePro Dev. Team', null, 'HTTP Custom' ]
+];
 var REPO = 'dudul19/luci-app-tomato-tunnel';
 
 (function() {
@@ -118,15 +129,13 @@ function layers(p) {
 }
 var XPROTO = [ [ 'vless', 'VLESS' ], [ 'vmess', 'VMess' ], [ 'trojan', 'Trojan' ] ];
 var XNET = [ [ 'tcp', 'TCP' ], [ 'ws', 'WebSocket' ], [ 'httpupgrade', 'HTTPUpgrade' ], [ 'grpc', 'gRPC' ], [ 'xhttp', 'XHTTP' ] ];
-var XSEC = [ [ 'none', 'None' ], [ 'tls', 'TLS' ], [ 'reality', 'REALITY' ] ];
+var XSEC = [ [ 'none', 'None' ], [ 'tls', 'TLS' ] ];
 var XNETS = { tcp: 'TCP', ws: 'WS', httpupgrade: 'HTTPUpgrade', grpc: 'gRPC', xhttp: 'XHTTP' };
-var XFP = [ [ 'chrome', 'Chrome' ], [ 'firefox', 'Firefox' ], [ 'safari', 'Safari' ], [ 'ios', 'iOS' ], [ 'android', 'Android' ], [ 'edge', 'Edge' ], [ 'random', 'Random' ] ];
 function xd(p) {
 	var x = { proto: p.x_proto || 'vless', net: p.x_net || 'tcp', sec: p.x_sec || 'none' };
-	if (x.sec === 'reality') { x.proto = 'vless'; if (x.net === 'ws' || x.net === 'httpupgrade') x.net = 'tcp'; }
 	x.dns = p.use_slowdns === '1';
 	if (x.dns) { x.sec = 'none'; if (x.net === 'tcp' || x.net === 'grpc') x.net = 'ws'; }
-	x.payOK = !x.dns && x.sec !== 'reality' && (x.net === 'tcp' || x.net === 'ws' || x.net === 'httpupgrade');
+	x.payOK = !x.dns && (x.net === 'tcp' || x.net === 'ws' || x.net === 'httpupgrade');
 	x.pay = x.payOK && p.use_payload === '1';
 	x.enh = x.pay && p.enhanced === '1';
 	return x;
@@ -162,7 +171,6 @@ function parseXrayLink(link) {
 		else if (j.path) o.x_path = j.path;
 		if (j.host) o.x_host = j.host;
 		if (j.sni) o.sni = j.sni;
-		if (j.fp) o.fp = j.fp;
 		o.insecure = '1';
 		return o;
 	}
@@ -185,17 +193,13 @@ function parseXrayLink(link) {
 	o.host = hm[1]; o.port = hm[2] || '443';
 	if (proto === 'trojan') o.pass = cred; else o.uuid = cred;
 	o.x_net = XNETS[net] ? net : 'tcp';
-	o.x_sec = (a.security === 'reality' || a.security === 'tls') ? a.security : (proto === 'trojan' && a.security !== 'none' ? 'tls' : 'none');
+	if (a.security === 'reality') return { reality: true };
+	o.x_sec = a.security === 'tls' ? 'tls' : (proto === 'trojan' && a.security !== 'none' ? 'tls' : 'none');
 	if (a.path) o.x_path = a.path;
 	if (a.host) o.x_host = a.host;
 	if (a.serviceName) o.x_service = a.serviceName;
 	if (a.mode && /^(auto|packet-up|stream-up|stream-one)$/.test(a.mode)) o.x_mode = a.mode;
-	if (a.flow) o.x_flow = a.flow;
 	if (a.sni || a.peer) o.sni = a.sni || a.peer;
-	if (a.fp) o.fp = a.fp;
-	if (a.pbk) o.pbk = a.pbk;
-	if (a.sid) o.sid = a.sid;
-	if (a.spx) o.spx = a.spx;
 	if (a.pcs) o.pcs = a.pcs;
 	if (a.vcn) o.vcn = a.vcn;
 	o.insecure = (a.allowInsecure === '0' || a.insecure === '0') ? '0' : '1';
@@ -226,7 +230,7 @@ var UAS = [
 	[ 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36', 'Chrome mobile' ]
 ];
 var BOLT = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg>';
-var TABS = [ [ 'dashboard', 'Dashboard' ], [ 'accounts', 'Accounts' ], [ 'conns', 'Connections' ], [ 'usage', 'Usage' ], [ 'settings', 'Settings' ], [ 'log', 'Log' ] ];
+var TABS = [ [ 'dashboard', 'Dashboard' ], [ 'accounts', 'Accounts' ], [ 'usage', 'Usage' ], [ 'settings', 'Settings' ], [ 'log', 'Log' ] ];
 function kindOf(d) {
 	var L = layers(d);
 	if (L.zivpn) return 'zv';
@@ -250,7 +254,7 @@ function niceLabel(d) {
 	if (k === 'xray') return 'Xray · ' + xrayLabel(d);
 	return layerLabel(L);
 }
-var RESTART_KEYS = [ 'net_mode', 'socks_port', 'socks_listen', 'wan_iface', 'dns_mode', 'dns_server', 'manage_dnsmasq', 'bypass', 'bypass_id', 'router_self', 'block_ads', 'direct_domain', 'rules', 'rules_default', 'rules_block', 'rule', 'ssh_compat', 'check_url', 'unified_delay', 'block_quic', 'tailscale', 'check_interval', 'check_fail', 'sessions', 'log_level' ];
+var RESTART_KEYS = [ 'api_enabled', 'api_listen', 'api_port', 'api_secret', 'net_mode', 'socks_port', 'socks_listen', 'wan_iface', 'dns_mode', 'dns_server', 'manage_dnsmasq', 'bypass', 'bypass_id', 'router_self', 'block_ads', 'direct_domain', 'rules', 'rules_default', 'rules_block', 'rule', 'ssh_compat', 'check_url', 'unified_delay', 'block_quic', 'tailscale', 'check_interval', 'check_fail', 'sessions', 'log_level' ];
 var PROFILE_KEYS = [ 'name', 'type', 'use_payload', 'use_tls', 'use_slowdns', 'enhanced', 'insecure', 'host', 'port', 'user', 'pass', 'bug', 'ua', 'payload', 'proxy', 'udpgw', 'split_delay', 'dns_domain', 'dns_resolver', 'dns_pubkey', 'dns_type', 'dns_edns', 'dns_kcp_window', 'dns_polls', 'dns_sockets', 'dns_rto_max', 'dns_early_resend', 'expires', 'dashboard', 'wan', 'balance', 'balance_weight',
 	'x_proto', 'uuid', 'x_net', 'x_path', 'x_host', 'x_service', 'x_mode', 'x_flow', 'x_sec', 'sni', 'fp', 'pbk', 'sid', 'spx', 'vcn', 'pcs', 'x_paypos' ];
 function onDash(p) { return p.dashboard !== '0'; }
@@ -301,22 +305,7 @@ function smooth(pts) {
 	return d;
 }
 
-var BANNER_SVG = '<svg viewBox="0 0 1072 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>' +
-	'<linearGradient id="ttsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e1b4b"/><stop offset=".5" stop-color="#7e2d8f"/><stop offset=".85" stop-color="#f0607e"/><stop offset="1" stop-color="#fb923c"/></linearGradient>' +
-	'<radialGradient id="ttsun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff7d6"/><stop offset=".6" stop-color="#fde68a"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient></defs>' +
-	'<rect width="1072" height="180" fill="url(#ttsky)"/>' +
-	'<circle cx="40" cy="20" r="1.4" fill="#fff" opacity=".8"/><circle cx="300" cy="14" r="1.3" fill="#fff" opacity=".8"/><circle cx="470" cy="30" r="1" fill="#fff" opacity=".6"/><circle cx="640" cy="12" r="1.5" fill="#fff" opacity=".8"/><circle cx="1010" cy="22" r="1.3" fill="#fff" opacity=".8"/>' +
-	'<circle cx="780" cy="136" r="110" fill="url(#ttsun)" opacity=".55"/><circle cx="780" cy="136" r="58" fill="#fde68a"/>' +
-	'<rect x="714" y="136" width="132" height="5" fill="#f0607e"/><rect x="714" y="148" width="132" height="7" fill="#f0607e"/><rect x="714" y="162" width="132" height="9" fill="#f0607e"/>' +
-	'<ellipse cx="620" cy="70" rx="110" ry="8" fill="#fbcfe8" opacity=".35"/><ellipse cx="900" cy="54" rx="80" ry="6" fill="#fbcfe8" opacity=".3"/>' +
-	'<path d="M0 144 L110 100 L210 136 L330 86 L440 132 L540 106 L650 136 L760 108 L880 138 L980 100 L1072 126 L1072 180 L0 180 Z" fill="#5b21b6" opacity=".55"/>' +
-	'<path d="M470 180 V136 H496 V116 H518 V136 H534 V106 H562 V180 Z M576 180 V124 H608 V146 H630 V110 H654 V180 Z M880 180 V128 H906 V106 H934 V180 Z M944 180 V136 H970 V120 H992 V180 Z" fill="#2e1065"/>' +
-	'<rect x="502" y="122" width="4" height="5" fill="#fde68a"/><rect x="544" y="114" width="4" height="5" fill="#fde68a"/><rect x="590" y="132" width="4" height="5" fill="#fde68a"/><rect x="640" y="120" width="4" height="5" fill="#fde68a"/><rect x="916" y="114" width="4" height="5" fill="#fde68a"/><rect x="976" y="128" width="4" height="5" fill="#fde68a"/>' +
-	'<path d="M0 180 L0 160 Q260 136 540 158 T1072 152 L1072 180 Z" fill="#1a0b2e"/>' +
-	'<path d="M1020 156 L1031 84 L1042 156 M1024 132 H1038 M1027 112 H1035" stroke="#1a0b2e" stroke-width="4" fill="none"/>' +
-	'<path d="M1012 76 A24 24 0 0 1 1050 76 M1003 66 A36 36 0 0 1 1059 66" stroke="#fde68a" stroke-width="3" fill="none" stroke-linecap="round" opacity=".9"/>' +
-	'<ellipse cx="400" cy="40" rx="5" ry="3" fill="#fbcfe8" transform="rotate(30 400 40)"/><ellipse cx="480" cy="70" rx="4" ry="2.5" fill="#fbcfe8" transform="rotate(-20 480 70)"/><ellipse cx="690" cy="30" rx="5" ry="3" fill="#fbcfe8" transform="rotate(45 690 30)"/><ellipse cx="870" cy="92" rx="4" ry="2.5" fill="#fbcfe8" transform="rotate(10 870 92)"/><ellipse cx="960" cy="46" rx="5" ry="3" fill="#fbcfe8" transform="rotate(-35 960 46)"/>' +
-	'</svg>';
+var NY_SVG = '<svg viewBox="0 0 1072 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tt_nyc_bg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#062a2e"/><stop offset="1" stop-color="#0d3b40"/></linearGradient><radialGradient id="tt_nyc_t" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#ff8a75"/><stop offset=".5" stop-color="#e11d2e"/><stop offset="1" stop-color="#7f0d17"/></radialGradient></defs><rect width="1072" height="180" fill="url(#tt_nyc_bg)"/><rect x="765" y="117" width="6" height="3" rx="1" fill="#34d399" opacity=".8" transform="rotate(27 765 117)"/><rect x="744" y="124" width="6" height="3" rx="1" fill="#34d399" opacity=".8" transform="rotate(-39 744 124)"/><rect x="765" y="117" width="6" height="3" rx="1" fill="#f472b6" opacity=".8" transform="rotate(18 765 117)"/><rect x="770" y="100" width="6" height="3" rx="1" fill="#f472b6" opacity=".8" transform="rotate(39 770 100)"/><rect x="763" y="123" width="6" height="3" rx="1" fill="#34d399" opacity=".8" transform="rotate(-20 763 123)"/><rect x="748" y="103" width="6" height="3" rx="1" fill="#f472b6" opacity=".8" transform="rotate(33 748 103)"/><rect x="739" y="132" width="6" height="3" rx="1" fill="#60a5fa" opacity=".8" transform="rotate(3 739 132)"/><text x="646" y="64" fill="#5eead4" font-family="Inter,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="11" letter-spacing="4" text-anchor="middle">HAPPY NEW YEAR</text><text x="603" y="120" fill="#f8fafc" font-family="Inter,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-weight="800" font-size="48" text-anchor="middle">2</text><ellipse cx="640" cy="102.9" rx="19.4" ry="18" fill="url(#tt_nyc_t)"/><path d="M640 85.4 l-8.1 -2.2 l5.4 3.6 l-0.9 -6.3 l3.6 5.4 l3.6 -5.4 l-0.9 6.3 l5.4 -3.6 Z" fill="#22a447"/><circle cx="634.1" cy="102" r="1.6" fill="#3b0a0f"/><circle cx="645.9" cy="102" r="1.6" fill="#3b0a0f"/><path d="M636.4 106.5 q3.6 3.2 7.2 0" stroke="#3b0a0f" stroke-width="1.3" fill="none" stroke-linecap="round"/><text x="690" y="120" fill="#f8fafc" font-family="Inter,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-weight="800" font-size="48" text-anchor="middle">27</text></svg>';
 var XMAS_SVG = '<svg viewBox="0 0 1072 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tt_xs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06142b"/><stop offset=".55" stop-color="#0c2f4a"/><stop offset="1" stop-color="#11524f"/></linearGradient><linearGradient id="tt_xg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16304a"/><stop offset=".42" stop-color="#2c4f70"/><stop offset=".6" stop-color="#dbe7f5"/><stop offset="1" stop-color="#eef4fb"/></linearGradient><radialGradient id="tt_xw" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fbbf24" stop-opacity=".45"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient><radialGradient id="tt_xt" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#ff8a75"/><stop offset=".5" stop-color="#e11d2e"/><stop offset="1" stop-color="#7f0d17"/></radialGradient></defs><rect width="1072" height="180" fill="url(#tt_xs)"/><circle cx="782" cy="9" r="0.8" fill="#fff" opacity="0.5"/><circle cx="979" cy="13" r="1" fill="#fff" opacity="0.35"/><circle cx="636" cy="80" r="1" fill="#fff" opacity="0.35"/><circle cx="264" cy="81" r="1.2" fill="#fff" opacity="0.7"/><circle cx="413" cy="73" r="1.2" fill="#fff" opacity="0.5"/><circle cx="380" cy="78" r="1" fill="#fff" opacity="0.7"/><circle cx="971" cy="75" r="0.8" fill="#fff" opacity="0.7"/><circle cx="211" cy="84" r="1.2" fill="#fff" opacity="0.5"/><circle cx="858" cy="53" r="0.8" fill="#fff" opacity="0.7"/><circle cx="339" cy="87" r="1" fill="#fff" opacity="0.35"/><circle cx="154" cy="59" r="1.2" fill="#fff" opacity="0.35"/><circle cx="270" cy="13" r="1.2" fill="#fff" opacity="0.35"/><circle cx="168" cy="82" r="0.8" fill="#fff" opacity="0.5"/><circle cx="925" cy="63" r="1" fill="#fff" opacity="0.7"/><circle cx="1043" cy="91" r="1" fill="#fff" opacity="0.5"/><circle cx="127" cy="71" r="1" fill="#fff" opacity="0.35"/><circle cx="107" cy="60" r="1" fill="#fff" opacity="0.7"/><circle cx="946" cy="10" r="1" fill="#fff" opacity="0.35"/><circle cx="889" cy="87" r="1.2" fill="#fff" opacity="0.5"/><circle cx="141" cy="24" r="0.8" fill="#fff" opacity="0.35"/><circle cx="489" cy="95" r="0.8" fill="#fff" opacity="0.7"/><circle cx="286" cy="36" r="0.8" fill="#fff" opacity="0.5"/><circle cx="441" cy="29" r="1.2" fill="#fff" opacity="0.7"/><circle cx="935" cy="55" r="1" fill="#fff" opacity="0.5"/><circle cx="1023" cy="71" r="1" fill="#fff" opacity="0.5"/><circle cx="874" cy="65" r="1" fill="#fff" opacity="0.5"/><circle cx="612" cy="86" r="13" fill="#fef3c7"/><circle cx="618" cy="81" r="11.5" fill="#0b2944"/><circle cx="800" cy="98" r="90" fill="url(#tt_xw)"/><g transform="translate(0 -14)"><path d="M0 132 Q140 112 300 126 T620 118 T900 122 T1072 112 L1072 180 L0 180 Z" fill="#1d4061" opacity=".8"/><path d="M548 98 L560.6 128 L535.4 128 Z" fill="#0b3a2c"/><path d="M548 98 L551.528 106.4 L548 104.6 L544.472 106.4 Z" fill="#e8f0fa"/><path d="M572 88 L588.8 128 L555.2 128 Z" fill="#0b3a2c"/><path d="M572 88 L576.704 99.2 L572 96.8 L567.296 99.2 Z" fill="#e8f0fa"/><path d="M-20 44 Q47.0 66 114 44" stroke="#0f3d2a" stroke-width="2.2" fill="none"/><path d="M114 44 Q181.0 66 248 44" stroke="#0f3d2a" stroke-width="2.2" fill="none"/><path d="M248 44 Q315.0 66 382 44" stroke="#0f3d2a" stroke-width="2.2" fill="none"/><path d="M382 44 Q449.0 66 516 44" stroke="#0f3d2a" stroke-width="2.2" fill="none"/><path d="M516 44 Q583.0 66 650 44" stroke="#0f3d2a" stroke-width="2.2" fill="none"/><path d="M650 44 Q717.0 66 784 44" stroke="#0f3d2a" stroke-width="2.2" fill="none"/><path d="M784 44 Q851.0 66 918 44" stroke="#0f3d2a" stroke-width="2.2" fill="none"/><path d="M918 44 Q985.0 66 1052 44" stroke="#0f3d2a" stroke-width="2.2" fill="none"/><circle cx="7" cy="54.0" r="5" fill="#ef4444" opacity=".25"/><ellipse cx="7" cy="54.0" rx="2.2" ry="3" fill="#ef4444"/><circle cx="47" cy="58.0" r="5" fill="#fbbf24" opacity=".25"/><ellipse cx="47" cy="58.0" rx="2.2" ry="3" fill="#fbbf24"/><circle cx="87" cy="54.0" r="5" fill="#22c55e" opacity=".25"/><ellipse cx="87" cy="54.0" rx="2.2" ry="3" fill="#22c55e"/><circle cx="141" cy="54.0" r="5" fill="#60a5fa" opacity=".25"/><ellipse cx="141" cy="54.0" rx="2.2" ry="3" fill="#60a5fa"/><circle cx="181" cy="58.0" r="5" fill="#f472b6" opacity=".25"/><ellipse cx="181" cy="58.0" rx="2.2" ry="3" fill="#f472b6"/><circle cx="221" cy="54.0" r="5" fill="#ef4444" opacity=".25"/><ellipse cx="221" cy="54.0" rx="2.2" ry="3" fill="#ef4444"/><circle cx="275" cy="54.0" r="5" fill="#fbbf24" opacity=".25"/><ellipse cx="275" cy="54.0" rx="2.2" ry="3" fill="#fbbf24"/><circle cx="315" cy="58.0" r="5" fill="#22c55e" opacity=".25"/><ellipse cx="315" cy="58.0" rx="2.2" ry="3" fill="#22c55e"/><circle cx="355" cy="54.0" r="5" fill="#60a5fa" opacity=".25"/><ellipse cx="355" cy="54.0" rx="2.2" ry="3" fill="#60a5fa"/><circle cx="409" cy="54.0" r="5" fill="#f472b6" opacity=".25"/><ellipse cx="409" cy="54.0" rx="2.2" ry="3" fill="#f472b6"/><circle cx="449" cy="58.0" r="5" fill="#ef4444" opacity=".25"/><ellipse cx="449" cy="58.0" rx="2.2" ry="3" fill="#ef4444"/><circle cx="489" cy="54.0" r="5" fill="#fbbf24" opacity=".25"/><ellipse cx="489" cy="54.0" rx="2.2" ry="3" fill="#fbbf24"/><circle cx="543" cy="54.0" r="5" fill="#22c55e" opacity=".25"/><ellipse cx="543" cy="54.0" rx="2.2" ry="3" fill="#22c55e"/><circle cx="583" cy="58.0" r="5" fill="#60a5fa" opacity=".25"/><ellipse cx="583" cy="58.0" rx="2.2" ry="3" fill="#60a5fa"/><circle cx="623" cy="54.0" r="5" fill="#f472b6" opacity=".25"/><ellipse cx="623" cy="54.0" rx="2.2" ry="3" fill="#f472b6"/><circle cx="677" cy="54.0" r="5" fill="#ef4444" opacity=".25"/><ellipse cx="677" cy="54.0" rx="2.2" ry="3" fill="#ef4444"/><circle cx="717" cy="58.0" r="5" fill="#fbbf24" opacity=".25"/><ellipse cx="717" cy="58.0" rx="2.2" ry="3" fill="#fbbf24"/><circle cx="757" cy="54.0" r="5" fill="#22c55e" opacity=".25"/><ellipse cx="757" cy="54.0" rx="2.2" ry="3" fill="#22c55e"/><circle cx="811" cy="54.0" r="5" fill="#60a5fa" opacity=".25"/><ellipse cx="811" cy="54.0" rx="2.2" ry="3" fill="#60a5fa"/><circle cx="851" cy="58.0" r="5" fill="#f472b6" opacity=".25"/><ellipse cx="851" cy="58.0" rx="2.2" ry="3" fill="#f472b6"/><circle cx="891" cy="54.0" r="5" fill="#ef4444" opacity=".25"/><ellipse cx="891" cy="54.0" rx="2.2" ry="3" fill="#ef4444"/><circle cx="945" cy="54.0" r="5" fill="#fbbf24" opacity=".25"/><ellipse cx="945" cy="54.0" rx="2.2" ry="3" fill="#fbbf24"/><circle cx="985" cy="58.0" r="5" fill="#22c55e" opacity=".25"/><ellipse cx="985" cy="58.0" rx="2.2" ry="3" fill="#22c55e"/><circle cx="1025" cy="54.0" r="5" fill="#60a5fa" opacity=".25"/><ellipse cx="1025" cy="54.0" rx="2.2" ry="3" fill="#60a5fa"/><path d="M0 180 L0 136 Q160 124 330 134 T680 128 T1072 126 L1072 180 Z" fill="url(#tt_xg)"/><path d="M0 180 L0 152 Q300 142 560 148 T1072 144 L1072 180 Z" fill="#9fb6d4" opacity=".35"/><g transform="translate(800 130) scale(.8) translate(-800 -130)"><path d="M800 90 L835.0 130 L765.0 130 Z" fill="#14532d"/><path d="M769.0 128 Q800 122 831.0 128" stroke="#fde68a" stroke-width="1.3" fill="none" opacity=".8"/><path d="M800 70 L828.0 110 L772.0 110 Z" fill="#166534"/><path d="M776.0 108 Q800 102 824.0 108" stroke="#fde68a" stroke-width="1.3" fill="none" opacity=".8"/><path d="M800 54 L821.0 92 L779.0 92 Z" fill="#15803d"/><path d="M783.0 90 Q800 84 817.0 90" stroke="#fde68a" stroke-width="1.3" fill="none" opacity=".8"/><rect x="794" y="130" width="12" height="8" fill="#5b3a1e"/><circle cx="785" cy="122" r="2.6" fill="#ef4444"/><circle cx="812" cy="118" r="2.6" fill="#fbbf24"/><circle cx="798" cy="104" r="2.6" fill="#60a5fa"/><circle cx="790" cy="92" r="2.6" fill="#ef4444"/><circle cx="808" cy="96" r="2.6" fill="#fbbf24"/><circle cx="800" cy="80" r="2.6" fill="#f472b6"/><circle cx="820" cy="126" r="2.6" fill="#60a5fa"/><circle cx="778" cy="112" r="2.6" fill="#fbbf24"/><circle cx="800" cy="60" r="12" fill="#fde68a" opacity=".25"/><path d="M800.0 52.0 L802.0 57.2 L807.6 57.5 L803.2 61.1 L804.7 66.5 L800.0 63.4 L795.3 66.5 L796.8 61.1 L792.4 57.5 L798.0 57.2 Z" fill="#fde68a"/></g><rect x="842" y="122" width="18" height="14" fill="#dc2626"/><rect x="849" y="122" width="4" height="14" fill="#fde68a"/><rect x="840" y="119" width="22" height="4" fill="#b91c1c"/><rect x="864" y="127" width="13" height="10" fill="#2563eb"/><rect x="869" y="127" width="3" height="10" fill="#f8fafc"/><rect x="752" y="126" width="14" height="11" fill="#16a34a"/><rect x="758" y="126" width="3" height="11" fill="#fde68a"/><ellipse cx="700" cy="136" rx="18" ry="3" fill="#0b2338" opacity=".25"/><circle cx="700" cy="121" r="16" fill="url(#tt_xt)"/><ellipse cx="694" cy="118" rx="3" ry="5" fill="#fff" opacity=".28" transform="rotate(-25 694 118)"/><circle cx="695" cy="122" r="1.6" fill="#3b0a0a"/><circle cx="705" cy="122" r="1.6" fill="#3b0a0a"/><path d="M697 127 Q700 129.5 703 127" stroke="#3b0a0a" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="691" cy="126" r="2.4" fill="#fda4af" opacity=".6"/><circle cx="709" cy="126" r="2.4" fill="#fda4af" opacity=".6"/><path d="M687 111 Q698 85 720 93 Q710 99 713 111 Z" fill="#dc2626"/><rect x="685" y="108" width="30" height="6" rx="3" fill="#f8fafc"/><circle cx="721" cy="93" r="3.6" fill="#f8fafc"/><path d="M685 112 q-6 -1 -9 3 q5 1 9 -1z" fill="#22c55e"/></g><circle cx="1028" cy="148" r="1" fill="#fff" opacity="0.6"/><circle cx="854" cy="70" r="1" fill="#fff" opacity="0.8"/><circle cx="470" cy="103" r="1" fill="#fff" opacity="0.45"/><circle cx="530" cy="95" r="1" fill="#fff" opacity="0.8"/><circle cx="532" cy="105" r="1" fill="#fff" opacity="0.45"/><circle cx="1063" cy="133" r="1.3" fill="#fff" opacity="0.8"/><circle cx="66" cy="64" r="1.3" fill="#fff" opacity="0.8"/><circle cx="652" cy="40" r="1" fill="#fff" opacity="0.6"/><circle cx="317" cy="99" r="1.6" fill="#fff" opacity="0.45"/><circle cx="560" cy="41" r="1" fill="#fff" opacity="0.8"/><circle cx="444" cy="100" r="1.3" fill="#fff" opacity="0.45"/><circle cx="153" cy="108" r="1" fill="#fff" opacity="0.6"/><circle cx="340" cy="94" r="1.3" fill="#fff" opacity="0.6"/><circle cx="152" cy="121" r="1" fill="#fff" opacity="0.8"/><circle cx="251" cy="67" r="1" fill="#fff" opacity="0.6"/><circle cx="592" cy="131" r="1.6" fill="#fff" opacity="0.6"/><circle cx="519" cy="65" r="1" fill="#fff" opacity="0.45"/><circle cx="565" cy="139" r="2" fill="#fff" opacity="0.45"/><circle cx="1056" cy="69" r="1" fill="#fff" opacity="0.6"/><circle cx="140" cy="125" r="1.3" fill="#fff" opacity="0.6"/><circle cx="976" cy="37" r="1.3" fill="#fff" opacity="0.6"/><circle cx="921" cy="76" r="1" fill="#fff" opacity="0.6"/><circle cx="917" cy="70" r="1.6" fill="#fff" opacity="0.45"/><circle cx="737" cy="83" r="1" fill="#fff" opacity="0.45"/><circle cx="106" cy="113" r="1" fill="#fff" opacity="0.45"/><circle cx="805" cy="96" r="1" fill="#fff" opacity="0.45"/><circle cx="284" cy="115" r="1" fill="#fff" opacity="0.8"/><circle cx="642" cy="67" r="1" fill="#fff" opacity="0.45"/><circle cx="767" cy="43" r="1" fill="#fff" opacity="0.8"/><circle cx="66" cy="44" r="2" fill="#fff" opacity="0.45"/><circle cx="151" cy="132" r="1" fill="#fff" opacity="0.45"/><circle cx="135" cy="91" r="1.3" fill="#fff" opacity="0.6"/><circle cx="549" cy="125" r="1.3" fill="#fff" opacity="0.6"/><circle cx="750" cy="101" r="1" fill="#fff" opacity="0.45"/><circle cx="164" cy="69" r="1.3" fill="#fff" opacity="0.45"/><circle cx="155" cy="94" r="2" fill="#fff" opacity="0.45"/><circle cx="917" cy="38" r="1.3" fill="#fff" opacity="0.6"/><circle cx="371" cy="131" r="1.3" fill="#fff" opacity="0.8"/><circle cx="398" cy="66" r="2" fill="#fff" opacity="0.6"/><circle cx="412" cy="38" r="2" fill="#fff" opacity="0.6"/><circle cx="283" cy="69" r="1.3" fill="#fff" opacity="0.6"/><circle cx="362" cy="50" r="2" fill="#fff" opacity="0.45"/><circle cx="662" cy="92" r="1.3" fill="#fff" opacity="0.8"/><circle cx="428" cy="73" r="1.6" fill="#fff" opacity="0.6"/><circle cx="912" cy="76" r="1" fill="#fff" opacity="0.45"/><circle cx="705" cy="110" r="2" fill="#fff" opacity="0.8"/></svg>';
 var BANNERS = [
 	[ 'xmas', 'Christmas', XMAS_SVG ],
@@ -324,12 +313,12 @@ var BANNERS = [
 	[ 'night', 'Night Sky', '<svg viewBox="0 0 1072 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tt_ng" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#020617"/><stop offset=".6" stop-color="#1e1b4b"/><stop offset="1" stop-color="#3b2f7a"/></linearGradient><mask id="tt_nm"><rect width="1072" height="180" fill="#fff"/><circle cx="898" cy="48" r="30" fill="#000"/></mask></defs><rect width="1072" height="180" fill="url(#tt_ng)"/><circle cx="60" cy="30" r="1.2" fill="#fff" opacity="0.80"/><circle cx="180" cy="60" r="1.0" fill="#fff" opacity="0.60"/><circle cx="300" cy="22" r="1.5" fill="#fff" opacity="0.90"/><circle cx="420" cy="70" r="1.0" fill="#fff" opacity="0.50"/><circle cx="520" cy="30" r="1.3" fill="#fff" opacity="0.80"/><circle cx="610" cy="90" r="1.0" fill="#fff" opacity="0.50"/><circle cx="700" cy="20" r="1.6" fill="#fff" opacity="0.90"/><circle cx="760" cy="64" r="1.0" fill="#fff" opacity="0.60"/><circle cx="980" cy="90" r="1.2" fill="#fff" opacity="0.70"/><circle cx="1040" cy="30" r="1.0" fill="#fff" opacity="0.60"/><circle cx="380" cy="110" r="1.0" fill="#fff" opacity="0.40"/><circle cx="150" cy="120" r="1.0" fill="#fff" opacity="0.40"/><circle cx="880" cy="58" r="34" fill="#fef3c7" mask="url(#tt_nm)"/><circle cx="880" cy="58" r="52" fill="#fef3c7" opacity=".06"/><path d="M0 180 L0 140 L120 96 L220 130 L330 84 L450 128 L560 100 L680 140 L800 104 L930 136 L1072 98 L1072 180 Z" fill="#141033"/><path d="M0 180 L0 160 L160 130 L300 158 L470 126 L620 160 L780 134 L940 162 L1072 140 L1072 180 Z" fill="#0b0920"/></svg>' ],
 	[ 'forest', 'Forest', '<svg viewBox="0 0 1072 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tt_fg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#052e16"/><stop offset=".6" stop-color="#166534"/><stop offset="1" stop-color="#65a30d"/></linearGradient></defs><rect width="1072" height="180" fill="url(#tt_fg)"/><circle cx="900" cy="70" r="44" fill="#fde68a" opacity=".9"/><path d="M0 180 L0 120 Q200 70 420 118 T820 104 T1072 96 L1072 180 Z" fill="#14532d" opacity=".9"/><path d="M0 180 L0 146 Q260 110 520 146 T1072 132 L1072 180 Z" fill="#052e16"/><path d="M560 150 l14 -40 l14 40 z" fill="#022c16"/><path d="M600 150 l14 -40 l14 40 z" fill="#022c16"/><path d="M640 150 l14 -40 l14 40 z" fill="#022c16"/><path d="M980 150 l14 -40 l14 40 z" fill="#022c16"/><path d="M1020 150 l14 -40 l14 40 z" fill="#022c16"/></svg>' ],
 	[ 'ocean', 'Ocean', '<svg viewBox="0 0 1072 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tt_og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#082f49"/><stop offset=".55" stop-color="#0369a1"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs><rect width="1072" height="180" fill="url(#tt_og)"/><circle cx="880" cy="64" r="40" fill="#fef9c3" opacity=".95"/><path d="M0 120 Q90 100 180 120 T360 120 T540 120 T720 120 T900 120 T1080 120 L1072 180 L0 180 Z" fill="#fff" opacity=".12"/><path d="M0 140 Q90 122 180 140 T360 140 T540 140 T720 140 T900 140 T1080 140 L1072 180 L0 180 Z" fill="#fff" opacity=".18"/><path d="M0 160 Q90 146 180 160 T360 160 T540 160 T720 160 T900 160 T1080 160 L1072 180 L0 180 Z" fill="#082f49" opacity=".6"/></svg>' ],
-	[ 'minimal', 'Minimal', '<svg viewBox="0 0 1072 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tt_mg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#334155"/></linearGradient><pattern id="tt_mp" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#fff" stroke-opacity=".06"/></pattern></defs><rect width="1072" height="180" fill="url(#tt_mg)"/><rect width="1072" height="180" fill="url(#tt_mp)"/><path d="M700 180 L860 0 L900 0 L740 180 Z" fill="#dc2626" opacity=".85"/><path d="M770 180 L930 0 L950 0 L790 180 Z" fill="#f97316" opacity=".7"/></svg>' ],
-	[ 'dusk', 'Dusk City', BANNER_SVG ]
+	[ 'newyear', 'Happy New Year', NY_SVG ]
 ];
 var WM_BANNER = '<svg class="tt-wm" viewBox="26 12 370 222" role="img" aria-label="Tomato Tunnel"><path fill="#ffffff" d="M55.2 118Q47.8 118 43.6 113.8Q39.4 109.6 39.4 102.2V81.5H26.4V69.6H39.4V56H52.6V69.6H71.5V81.5H52.6V101.7Q52.6 103.7 53.6 104.9Q54.6 106.1 56.6 106.1H71.1V118ZM103.2 118.9Q96.8 118.9 92 116.5Q87.3 114 84.7 109.7Q82.1 105.3 82.1 99.5V88.1Q82.1 82.3 84.7 77.9Q87.3 73.6 92 71.1Q96.8 68.7 103.2 68.7Q109.7 68.7 114.4 71.1Q119.1 73.6 121.7 77.9Q124.3 82.3 124.3 88.1V99.5Q124.3 105.3 121.7 109.7Q119.1 114 114.4 116.5Q109.7 118.9 103.2 118.9ZM103.2 107.4Q107.1 107.4 109.1 105.4Q111.1 103.3 111.1 99.5V88.1Q111.1 84.2 109.1 82.2Q107.1 80.2 103.2 80.2Q99.4 80.2 97.3 82.2Q95.3 84.2 95.3 88.1V99.5Q95.3 103.3 97.3 105.4Q99.4 107.4 103.2 107.4ZM132.9 118V69.6H143.8V77.1H143.9Q144.2 73.4 146.4 71.1Q148.6 68.7 152 68.7Q155.2 68.7 157.5 71Q159.9 73.2 160.6 76.8Q160.8 73.1 163.1 70.9Q165.4 68.7 168.8 68.7Q173.2 68.7 176.1 72.2Q179.1 75.6 179.1 81V118H167.7V82.5Q167.7 78.3 164.4 78.3Q161.2 78.3 161.2 82.5V118H150.8V82.5Q150.8 78.3 147.6 78.3Q144.3 78.3 144.3 82.5V118ZM202.6 118.9Q195.3 118.9 191.1 114.7Q186.9 110.5 186.9 103.7Q186.9 96.4 192.1 92.2Q197.3 88 206.7 88H216.2V84.9Q216.2 82.2 214.3 80.6Q212.4 79.1 208.9 79.1Q205.5 79.1 203.6 80.4Q201.6 81.7 201.4 84.3H188.9Q189.2 77.2 194.5 72.9Q199.9 68.7 209.1 68.7Q218.7 68.7 224 73.1Q229.4 77.5 229.4 85.4V118H216.6V109.6Q215.8 114 212 116.4Q208.3 118.9 202.6 118.9ZM207.2 108.3Q211.4 108.3 213.8 106.3Q216.2 104.2 216.2 100.8V95.9H207Q203.4 95.9 201.5 97.6Q199.6 99.3 199.6 102.1Q199.6 104.8 201.6 106.6Q203.6 108.3 207.2 108.3ZM266.4 118Q259 118 254.8 113.8Q250.6 109.6 250.6 102.2V81.5H237.6V69.6H250.6V56H263.8V69.6H282.7V81.5H263.8V101.7Q263.8 103.7 264.8 104.9Q265.8 106.1 267.8 106.1H282.3V118Z"/><path fill="#ff6b98" d="M314.4 118.9Q308 118.9 303.2 116.5Q298.5 114 295.9 109.7Q293.3 105.3 293.3 99.5V88.1Q293.3 82.3 295.9 77.9Q298.5 73.6 303.2 71.1Q308 68.7 314.4 68.7Q320.9 68.7 325.6 71.1Q330.3 73.6 332.9 77.9Q335.5 82.3 335.5 88.1V99.5Q335.5 105.3 332.9 109.7Q330.3 114 325.6 116.5Q320.9 118.9 314.4 118.9ZM314.4 107.4Q318.3 107.4 320.3 105.4Q322.3 103.3 322.3 99.5V88.1Q322.3 84.2 320.3 82.2Q318.3 80.2 314.4 80.2Q310.6 80.2 308.5 82.2Q306.5 84.2 306.5 88.1V99.5Q306.5 103.3 308.5 105.4Q310.6 107.4 314.4 107.4Z"/><path fill="#fde68a" d="M55.2 214Q47.8 214 43.6 209.8Q39.4 205.6 39.4 198.2V177.5H26.4V165.6H39.4V152H52.6V165.6H71.5V177.5H52.6V197.7Q52.6 199.7 53.6 200.9Q54.6 202.1 56.6 202.1H71.1V214ZM103.2 214.9Q93.4 214.9 87.9 209.6Q82.4 204.3 82.4 195.2V165.6H95.6V195.1Q95.6 203.4 103.2 203.4Q106.8 203.4 108.8 201.3Q110.8 199.1 110.8 195.1V165.6H124V195.2Q124 204.4 118.4 209.6Q112.9 214.9 103.2 214.9ZM135.4 214V165.6H148.2V174.4Q149.2 170 152.7 167.4Q156.2 164.7 161.2 164.7Q168.2 164.7 172.5 169.6Q176.8 174.6 176.8 182.8V214H163.6V184.1Q163.6 180.3 161.6 178.2Q159.6 176.2 156.1 176.2Q152.6 176.2 150.6 178.2Q148.6 180.3 148.6 184.1V214ZM188.2 214V165.6H201V174.4Q202 170 205.5 167.4Q209 164.7 214 164.7Q221 164.7 225.3 169.6Q229.6 174.6 229.6 182.8V214H216.4V184.1Q216.4 180.3 214.4 178.2Q212.4 176.2 208.9 176.2Q205.4 176.2 203.4 178.2Q201.4 180.3 201.4 184.1V214ZM261.7 214.9Q255.3 214.9 250.5 212.5Q245.7 210 243.1 205.7Q240.5 201.3 240.5 195.5V184.1Q240.5 178.3 243.1 173.9Q245.7 169.6 250.5 167.1Q255.3 164.7 261.7 164.7Q268.1 164.7 272.8 167.1Q277.5 169.6 280.1 173.9Q282.7 178.3 282.7 184.1V193.1H253.1V195.5Q253.1 200.1 255.2 202.2Q257.4 204.3 261.7 204.3Q264.5 204.3 266.6 203.4Q268.7 202.6 269.1 200.8H282Q280.6 207.1 275.1 211Q269.5 214.9 261.7 214.9ZM253.1 184.1V185.2L270.1 185V183.9Q270.1 179.4 268.1 177Q266 174.5 261.7 174.5Q257.4 174.5 255.2 177Q253.1 179.6 253.1 184.1ZM322.8 214Q317.7 214 313.8 211.8Q309.9 209.7 307.8 205.8Q305.6 201.9 305.6 196.8V161.6H290.2V149.8H318.8V196.4Q318.8 199 320.3 200.5Q321.7 202.1 324.1 202.1H337.7V214Z"/><path fill="#2fb36d" transform="translate(235 15.3) scale(.62)" d="M128 64C128 48 120 38 112 32L120 28C130 36 136 48 136 62Z M134 52C146 34 170 30 186 36C176 54 154 62 134 58Z"/><rect x="350.8" y="150" width="30" height="68" rx="3" fill="#fde68a"/></svg>';
 var LOCKUP_THEME = '<svg class="tt-wm tt-lock" viewBox="12 20 600 222" role="img" aria-label="Tomato Tunnel"><g transform="translate(16 16) scale(.875)"><ellipse cx="128" cy="150" rx="100" ry="88" fill="#ec185d"/><path fill="#2fb36d" d="M128 48L135.6 62.7L166 61.8L140.4 70L151.5 84.2L128 74.5L104.5 84.2L115.6 70L90 61.8L120.4 62.7Z"/><rect x="123" y="38" width="10" height="26" rx="5" fill="#2fb36d"/><path d="M80 120L116 150L80 180" fill="none" stroke="#fff" stroke-width="20"/><rect x="130" y="166" width="44" height="18" fill="#fff"/></g><g transform="translate(236 0)"><path fill="currentColor" d="M55.2 118Q47.8 118 43.6 113.8Q39.4 109.6 39.4 102.2V81.5H26.4V69.6H39.4V56H52.6V69.6H71.5V81.5H52.6V101.7Q52.6 103.7 53.6 104.9Q54.6 106.1 56.6 106.1H71.1V118ZM103.2 118.9Q96.8 118.9 92 116.5Q87.3 114 84.7 109.7Q82.1 105.3 82.1 99.5V88.1Q82.1 82.3 84.7 77.9Q87.3 73.6 92 71.1Q96.8 68.7 103.2 68.7Q109.7 68.7 114.4 71.1Q119.1 73.6 121.7 77.9Q124.3 82.3 124.3 88.1V99.5Q124.3 105.3 121.7 109.7Q119.1 114 114.4 116.5Q109.7 118.9 103.2 118.9ZM103.2 107.4Q107.1 107.4 109.1 105.4Q111.1 103.3 111.1 99.5V88.1Q111.1 84.2 109.1 82.2Q107.1 80.2 103.2 80.2Q99.4 80.2 97.3 82.2Q95.3 84.2 95.3 88.1V99.5Q95.3 103.3 97.3 105.4Q99.4 107.4 103.2 107.4ZM132.9 118V69.6H143.8V77.1H143.9Q144.2 73.4 146.4 71.1Q148.6 68.7 152 68.7Q155.2 68.7 157.5 71Q159.9 73.2 160.6 76.8Q160.8 73.1 163.1 70.9Q165.4 68.7 168.8 68.7Q173.2 68.7 176.1 72.2Q179.1 75.6 179.1 81V118H167.7V82.5Q167.7 78.3 164.4 78.3Q161.2 78.3 161.2 82.5V118H150.8V82.5Q150.8 78.3 147.6 78.3Q144.3 78.3 144.3 82.5V118ZM202.6 118.9Q195.3 118.9 191.1 114.7Q186.9 110.5 186.9 103.7Q186.9 96.4 192.1 92.2Q197.3 88 206.7 88H216.2V84.9Q216.2 82.2 214.3 80.6Q212.4 79.1 208.9 79.1Q205.5 79.1 203.6 80.4Q201.6 81.7 201.4 84.3H188.9Q189.2 77.2 194.5 72.9Q199.9 68.7 209.1 68.7Q218.7 68.7 224 73.1Q229.4 77.5 229.4 85.4V118H216.6V109.6Q215.8 114 212 116.4Q208.3 118.9 202.6 118.9ZM207.2 108.3Q211.4 108.3 213.8 106.3Q216.2 104.2 216.2 100.8V95.9H207Q203.4 95.9 201.5 97.6Q199.6 99.3 199.6 102.1Q199.6 104.8 201.6 106.6Q203.6 108.3 207.2 108.3ZM266.4 118Q259 118 254.8 113.8Q250.6 109.6 250.6 102.2V81.5H237.6V69.6H250.6V56H263.8V69.6H282.7V81.5H263.8V101.7Q263.8 103.7 264.8 104.9Q265.8 106.1 267.8 106.1H282.3V118Z"/><path fill="#ec185d" d="M314.4 118.9Q308 118.9 303.2 116.5Q298.5 114 295.9 109.7Q293.3 105.3 293.3 99.5V88.1Q293.3 82.3 295.9 77.9Q298.5 73.6 303.2 71.1Q308 68.7 314.4 68.7Q320.9 68.7 325.6 71.1Q330.3 73.6 332.9 77.9Q335.5 82.3 335.5 88.1V99.5Q335.5 105.3 332.9 109.7Q330.3 114 325.6 116.5Q320.9 118.9 314.4 118.9ZM314.4 107.4Q318.3 107.4 320.3 105.4Q322.3 103.3 322.3 99.5V88.1Q322.3 84.2 320.3 82.2Q318.3 80.2 314.4 80.2Q310.6 80.2 308.5 82.2Q306.5 84.2 306.5 88.1V99.5Q306.5 103.3 308.5 105.4Q310.6 107.4 314.4 107.4Z"/><path fill="#7b6cc4" d="M55.2 214Q47.8 214 43.6 209.8Q39.4 205.6 39.4 198.2V177.5H26.4V165.6H39.4V152H52.6V165.6H71.5V177.5H52.6V197.7Q52.6 199.7 53.6 200.9Q54.6 202.1 56.6 202.1H71.1V214ZM103.2 214.9Q93.4 214.9 87.9 209.6Q82.4 204.3 82.4 195.2V165.6H95.6V195.1Q95.6 203.4 103.2 203.4Q106.8 203.4 108.8 201.3Q110.8 199.1 110.8 195.1V165.6H124V195.2Q124 204.4 118.4 209.6Q112.9 214.9 103.2 214.9ZM135.4 214V165.6H148.2V174.4Q149.2 170 152.7 167.4Q156.2 164.7 161.2 164.7Q168.2 164.7 172.5 169.6Q176.8 174.6 176.8 182.8V214H163.6V184.1Q163.6 180.3 161.6 178.2Q159.6 176.2 156.1 176.2Q152.6 176.2 150.6 178.2Q148.6 180.3 148.6 184.1V214ZM188.2 214V165.6H201V174.4Q202 170 205.5 167.4Q209 164.7 214 164.7Q221 164.7 225.3 169.6Q229.6 174.6 229.6 182.8V214H216.4V184.1Q216.4 180.3 214.4 178.2Q212.4 176.2 208.9 176.2Q205.4 176.2 203.4 178.2Q201.4 180.3 201.4 184.1V214ZM261.7 214.9Q255.3 214.9 250.5 212.5Q245.7 210 243.1 205.7Q240.5 201.3 240.5 195.5V184.1Q240.5 178.3 243.1 173.9Q245.7 169.6 250.5 167.1Q255.3 164.7 261.7 164.7Q268.1 164.7 272.8 167.1Q277.5 169.6 280.1 173.9Q282.7 178.3 282.7 184.1V193.1H253.1V195.5Q253.1 200.1 255.2 202.2Q257.4 204.3 261.7 204.3Q264.5 204.3 266.6 203.4Q268.7 202.6 269.1 200.8H282Q280.6 207.1 275.1 211Q269.5 214.9 261.7 214.9ZM253.1 184.1V185.2L270.1 185V183.9Q270.1 179.4 268.1 177Q266 174.5 261.7 174.5Q257.4 174.5 255.2 177Q253.1 179.6 253.1 184.1ZM322.8 214Q317.7 214 313.8 211.8Q309.9 209.7 307.8 205.8Q305.6 201.9 305.6 196.8V161.6H290.2V149.8H318.8V196.4Q318.8 199 320.3 200.5Q321.7 202.1 324.1 202.1H337.7V214Z"/><path fill="#2fb36d" transform="translate(235 15.3) scale(.62)" d="M128 64C128 48 120 38 112 32L120 28C130 36 136 48 136 62Z M134 52C146 34 170 30 186 36C176 54 154 62 134 58Z"/><rect x="350.8" y="150" width="30" height="68" rx="3" fill="#ec185d"/></g></svg>';
-function bannerSvg(k) { var b = BANNERS.filter(function(x) { return x[0] === k; })[0] || BANNERS[0]; return b[2]; }
+function bannerKey(k) { return { dusk: 'newyear', minimal: 'tomato' }[k] || k; }
+function bannerSvg(k) { k = bannerKey(k); var b = BANNERS.filter(function(x) { return x[0] === k; })[0] || BANNERS[0]; return b[2]; }
 
 function raw(html) { var s = E('div', { 'style': 'display:contents' }); s.innerHTML = html; return s; }
 
@@ -337,6 +326,12 @@ function ctl(args) {
 	return fs.exec(CTL, args).then(function(r) { return (r && r.stdout) || ''; }).catch(function() { return ''; });
 }
 function reloadConf() { uci.unload(CONF); return uci.load(CONF); }
+function maskIP(ip) {
+	var v4 = String(ip).split('.');
+	if (v4.length === 4) return v4[0] + '.•••.•••.' + v4[3];
+	var v6 = String(ip).split(':').filter(function(x) { return x; });
+	return v6.length > 1 ? v6[0] + ':••••:' + v6[v6.length - 1] : '•••';
+}
 function ctlJSON(args) {
 	return ctl(args).then(function(s) { try { return JSON.parse(s); } catch (e) { return {}; } });
 }
@@ -517,14 +512,14 @@ return view.extend({
 			ctl([ 'version' ]),
 			ctl([ 'ifaces' ]),
 			ctlJSON([ 'latency-cached' ]),
-			ctl([ 'xray-version' ]),
-			ctl([ 'xray-system' ]),
+			ctlJSON([ 'zash-info' ]),
+			Promise.resolve(''),
 			uci.load('network').catch(function() {}),
 			ctl([ 'wanlist' ]).then(function(t) {
 				(t || '').split('\n').forEach(function(l) { var f = l.trim().split(/\s+/); if (f[0] && f[1]) L3[f[0]] = f[1]; });
 			}).catch(function() {})
 		]).then(function(data) {
-			return loadCss(L.resource('tomato-tunnel/tt.css') + '?v=' + encodeURIComponent((data[3] || '').trim()) + '-70').then(function() { return data; });
+			return loadCss(L.resource('tomato-tunnel/tt.css') + '?v=' + encodeURIComponent((data[3] || '').trim()) + '-77').then(function() { return data; });
 		});
 	},
 
@@ -564,8 +559,7 @@ return view.extend({
 		this.version = (data[3] || '').trim() || (this.st.version || '');
 		this.ifaces = (data[4] || '').split('\n').filter(function(x) { return x; });
 		this.lat = data[5] && data[5].results ? data[5] : null;
-		this.xrayVer = (data[6] || '').trim();
-		this.xraySys = (data[7] || '').trim();
+		this.zash = data[6] || {};
 		this.hist = [];
 		this.sel = this.activeId();
 		this.tab = (location.hash || '').replace('#', '');
@@ -604,13 +598,13 @@ return view.extend({
 		case 'settings': body = this.renderSettings(); break;
 		case 'usage': body = this.renderUsage(); break;
 		case 'log': body = this.renderLog(); break;
-		case 'conns': body = this.renderConns(); break;
 		default: body = this.renderStatus();
 		}
 		this.bodyEl.innerHTML = '';
 		body.forEach(function(k) { if (k) self.bodyEl.appendChild(k); });
 		this.paintStatus();
-		if (tab === 'log' || tab === 'dashboard') this.refreshLog();
+		if (tab === 'accounts') { this.refs.gridKey = null; this.paintProfiles(); }
+		if (tab === 'log') this.refreshLog();
 	},
 
 	refresh: function() {
@@ -622,11 +616,11 @@ return view.extend({
 			self.sample();
 			self.paintStatus();
 			self.ticks = (self.ticks || 0) + 1;
-			if (self.tab === 'dashboard' && self.ticks % 5 === 0 && self.policy() === 'auto')
+			if (self.tab === 'accounts' && self.ticks % 5 === 0 && self.policy() === 'auto')
 				ctlJSON([ 'latency-cached' ]).then(function(l) { if (l && l.results && (!self.lat || l.at !== self.lat.at)) { self.lat = l; self.paintProfiles(); } });
-			if (self.tab === 'conns') return self.loadConns();
 			if (self.tab === 'usage' && self.ticks % 15 === 0) return self.loadUsage();
-			if (self.tab === 'log' || self.tab === 'dashboard') return self.refreshLog();
+			if (self.tab === 'dashboard' && self.ticks % ((self.sites && self.sites.at) ? 15 : 3) === 0) return self.loadSites(false);
+			if (self.tab === 'log') return self.refreshLog();
 			if (self.tab === 'settings' && self.sub === 'about' && self.updating) return self.refreshUpdateLog();
 		});
 	},
@@ -652,14 +646,14 @@ return view.extend({
 	},
 
 	renderBanner: function() {
-		var mode = this.get('banner', 'tomato');
+		var mode = bannerKey(this.get('banner', 'tomato'));
 		if (mode === 'default') mode = 'tomato';
 		var plain = mode === 'none';
 		var art = plain ? '' : mode === 'custom' ? E('img', { 'src': '/luci-static/tomato-tunnel/banner.img?' + (this.bannerStamp || 1), 'alt': '' }) : raw(bannerSvg(mode));
 		return E('div', { 'class': 'tt-banner' + (plain ? ' plain cbi-section' : ''), 'style': 'max-height:110px;overflow:hidden' }, [ art,
 			E('div', { 'class': 'tt-bt' }, [
 				E('h2', { 'name': 'content', 'class': 'tt-name' }, raw(WM_BANNER)),
-				E('span', { 'class': 'tt-sub' }, 'SSH · Payload · SSL/SNI · WebSocket · SlowDNS · Enhanced · ZiVPN · Xray')
+				E('span', { 'class': 'tt-sub' }, 'SSH · Payload · SSL/SNI · WebSocket · SlowDNS · Enhanced · ZiVPN · VLESS · VMess · Trojan')
 			]),
 			E('div', { 'class': 'tt-bv' }, [
 				E('span', { 'class': 'tt-ver tt-mono' }, 'v' + this.version),
@@ -709,7 +703,6 @@ return view.extend({
 		r.acts = E('div', { 'class': 'tt-actions tt-hacts' });
 		r.swBox = E('div');
 		r.noteBox = E('div');
-		r.chart = E('div', { 'class': 'tt-chartbox' });
 		r.det = E('div', { 'class': 'tt-detline' });
 		r.balBox = E('div');
 		r.big = E('span', { 'class': 'tt-bign' }, '—');
@@ -719,13 +712,10 @@ return view.extend({
 		r.modemRow.style.display = 'none';
 		r.balRow = trow('Balance', 'Traffic per account.', [], [ r.balBox ]);
 		r.balRow.style.display = 'none';
+		r.siteBox = E('div', { 'class': 'tt-sites' });
+		r.siteNote = E('div', { 'class': 'tt-note' });
+		r.siteRow = trow('Site check', 'Through the tunnel, every 5 minutes while this page is open.', [], [ r.siteBox, r.siteNote ]);
 
-		r.polEl = E('div', { 'class': 'tt-seg tt-pol', 'role': 'group', 'aria-label': 'Profile selection' });
-		r.polHint = E('div', { 'class': 'tt-rd tt-polhint' });
-		r.testBtn = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral tt-ic', 'title': 'Test every account with a real login', 'aria-label': 'Test every account with a real login',
-			'click': function(ev) { self.testLatency(ev.currentTarget); } }, raw(BOLT));
-		r.grid = E('div', { 'class': 'tt-grid' });
-		r.log = E('div', { 'class': 'tt-logbox' });
 
 		out.push(trows([
 			E('div', { 'class': 'tt-head' }, [ E('div', { 'class': 'tt-hl' }, [ r.stateEl, r.subEl ]), r.acts ]),
@@ -736,15 +726,59 @@ return view.extend({
 				E('div', { 'class': 'tt-stats' }, [ stat('Downloaded', 'dl'), stat('Uploaded', 'ul'), stat('Ping', 'ping', 'tt-okc'), stat('Today', 'today') ]),
 				r.det
 			]),
-			trow('Traffic', 'Last 60 seconds.', [
-				E('div', { 'class': 'tt-legend' }, [ E('span', {}, [ E('i', { 'class': 'tt-lgd' }), 'Download' ]), E('span', {}, [ E('i', { 'class': 'tt-lgu' }), 'Upload' ]) ])
-			], [ E('div', { 'class': 'tt-chart' }, [ r.chart ]) ]),
-			trow('Accounts', '', [ r.polHint ], [ E('div', { 'class': 'tt-acctbar' }, [ r.polEl, r.testBtn ]), r.grid ]),
+			r.siteRow,
 			r.modemRow,
 			r.balRow,
-			trow('Recent log', '', [ E('a', { 'class': 'tt-rlink', 'href': '#log', 'click': function(ev) { ev.preventDefault(); self.show('log'); } }, 'Open full log →') ], [ r.log ])
+			this.renderThanks()
 		]));
+		this.loadSites(false);
 		return out;
+	},
+
+	renderThanks: function() {
+		var kids = [ 'Thanks to ' ];
+		THANKS.forEach(function(t, i) {
+			if (i) kids.push(' · ');
+			kids.push(t[1] ? E('a', { 'href': t[1], 'target': '_blank', 'rel': 'noopener' }, t[0]) : t[0]);
+			kids.push(E('span', { 'class': 'tt-muted' }, ' (' + t[2] + ')'));
+		});
+		return E('div', { 'class': 'tt-thanks' }, kids);
+	},
+
+	loadSites: function(now) {
+		var self = this;
+		if (this.siteBusy) return Promise.resolve();
+		this.siteBusy = !!now;
+		if (now) this.paintSites();
+		return ctlJSON([ now ? 'sites-check' : 'sites' ]).then(function(rep) {
+			self.siteBusy = false;
+			self.sites = rep || {};
+			self.paintSites();
+		});
+	},
+
+	paintSites: function() {
+		var self = this, r = this.refs, rep = this.sites || {}, on = this.st && this.st.state === 'connected';
+		if (!r.siteBox) return;
+		r.siteBox.innerHTML = '';
+		var list = rep.sites || [];
+		if (!list.length) {
+			r.siteBox.appendChild(E('em', { 'class': 'tt-muted' }, !on ? 'Shown when the tunnel is connected.' : (this.siteBusy || !rep.at ? 'Checking…' : 'No result yet.')));
+		}
+		list.forEach(function(x) {
+			var ok = x.ms >= 0, cls = !ok ? 'tt-bad' : (x.ms < 300 ? 'tt-ok' : (x.ms < 800 ? 'tt-busy' : 'tt-bad'));
+			r.siteBox.appendChild(E('div', { 'class': 'tt-site', 'title': ok ? x.name + ' ' + x.ms + ' ms' : x.name + ': ' + (x.err || 'failed') }, [
+				E('div', { 'class': 'tt-sl' }, x.name),
+				E('div', { 'class': 'tt-sv ' + cls }, ok ? String(x.ms) : 'fail'),
+				E('div', { 'class': 'tt-ss' }, ok ? 'ms' : 'no reply')
+			]));
+		});
+		r.siteNote.innerHTML = '';
+		if (rep.at) {
+			var d = new Date(rep.at * 1000);
+			r.siteNote.appendChild(document.createTextNode('Last check ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + (rep.account ? ' via ' + rep.account : '') + ' · '));
+		}
+		r.siteNote.appendChild(on ? E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); self.loadSites(true); } }, this.siteBusy ? 'Checking…' : 'Check now') : '');
 	},
 
 	paintChart: function() {
@@ -836,7 +870,7 @@ return view.extend({
 			r.detKey = dkey;
 			r.det.innerHTML = '';
 			var part = function(k, v, c) { return E('span', { 'class': 'tt-dp' }, [ E('span', { 'class': 'tt-muted' }, k + ' '), E('span', { 'class': c || '' }, v) ]); };
-			r.det.appendChild(part('Public IP', on && st.public_ip ? st.public_ip : '—', 'tt-mono'));
+			r.det.appendChild(part('Public IP', on && st.public_ip ? maskIP(st.public_ip) : '—', 'tt-mono'));
 			r.det.appendChild(part('ISP', on ? ([ st.country, st.isp ].filter(function(x) { return x; }).join(' · ') || '—') : '—'));
 			r.det.appendChild(part('Reconnects today', on ? String(st.reconnects_today || 0) : '—', 'tt-mono'));
 		}
@@ -867,6 +901,7 @@ return view.extend({
 			else {
 				r.acts.appendChild(button('Restart', 'reload', function(ev) { self.act(ev.currentTarget, 'restart'); }));
 				r.acts.appendChild(button('Stop', 'negative', function(ev) { self.act(ev.currentTarget, 'stop'); }));
+				if (this.get('api_enabled', '1') !== '0') r.acts.appendChild(button('Zashboard', 'action', function() { self.openZash(); }));
 			}
 		}
 		this.paintProfiles();
@@ -964,7 +999,7 @@ return view.extend({
 
 	paintProfiles: function() {
 		var r = this.refs, st = this.st || {}, self = this;
-		if (!r.grid) return;
+		if (!r.grid && !r.polEl) return;
 		var live = (st.state || 'stopped') !== 'stopped';
 		var pol = this.policy(), lat = (this.lat && this.lat.results) || {};
 		var ps = this.profiles();
@@ -996,6 +1031,10 @@ return view.extend({
 				} }, o[1]));
 		});
 		r.polHint.textContent = HINT[pol];
+		if (!r.grid) {
+			if (self.refs.list && self.lastPol !== pol) { self.lastPol = pol; self.paintList(); }
+			return;
+		}
 
 		r.grid.innerHTML = '';
 		if (!ps.length) { r.grid.appendChild(E('em', {}, 'No accounts yet. Add one in Accounts.')); return; }
@@ -1111,13 +1150,18 @@ return view.extend({
 	},
 
 	renderAccounts: function() {
-		var self = this;
+		var self = this, r = this.refs;
+		r.polEl = E('div', { 'class': 'tt-seg tt-pol', 'role': 'group', 'aria-label': 'Profile selection' });
+		r.polHint = E('div', { 'class': 'tt-rd tt-polhint' });
+		r.testBtn = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral tt-ic', 'title': 'Test every account with a real login', 'aria-label': 'Test every account with a real login',
+			'click': function(ev) { self.testLatency(ev.currentTarget); } }, raw(BOLT));
 		this.refs.list = E('div');
 		this.refs.pick = E('div');
 		this.refs.editor = E('div');
 		this.paintList();
 		this.paintEditor();
 		return [
+			trows([ trow('Mode', '', [ r.polHint ], [ E('div', { 'class': 'tt-acctbar' }, [ r.polEl, r.testBtn ]) ]) ]),
 			trows([ trow('Your accounts', 'Fallback tries them top to bottom.', [
 				E('div', { 'class': 'tt-actions tt-lacts' }, [
 					button('+ Add account', 'add', function() { self.cancelNew(true); self.newProfile(); }),
@@ -1236,15 +1280,17 @@ return view.extend({
 		body.appendChild(E('div', { 'class': 'right' }, [
 			E('button', { 'class': 'btn cbi-button', 'click': ui.hideModal }, 'Cancel'), ' ',
 			E('button', { 'class': 'btn cbi-button cbi-button-positive', 'click': function() {
-				var t = ta.value.trim(), list = [];
+				var t = ta.value.trim(), list = [], skipped = 0;
 				t.split(/\s+/).forEach(function(w) {
 					if (/^tomatotunnel:\/\//i.test(w)) {
 						try { list.push(JSON.parse(b64dec(w.replace(/^tomatotunnel:\/\//i, '')))); } catch (e) {}
 					} else if (/^(vless|vmess|trojan):\/\//i.test(w)) {
 						var xv = parseXrayLink(w);
-						if (xv) list.push(xv);
+						if (xv && xv.reality) skipped++;
+						else if (xv) list.push(xv);
 					}
 				});
+				if (!list.length && skipped) { ui.addNotification(null, E('p', 'REALITY links are not supported (since 1.9.0).'), 'warning'); return; }
 				if (!list.length) { var v = self.parseAccount(t); if (v) list.push(v); }
 				if (!list.length) { ui.addNotification(null, E('p', 'Could not find host, username and password in that text.'), 'warning'); return; }
 				ui.hideModal();
@@ -1435,7 +1481,7 @@ return view.extend({
 		var presetKey = (L.payload ? 'p' : '') + (L.tls ? 't' : '') + (L.enh ? 'e' : '') + (L.dns ? 'd' : '');
 		var known = PRESETS.some(function(x) { return x[0] === presetKey; });
 
-		var custom = !L.zivpn && !L.xray && (!known || this.customLayers === id);
+		var custom = !L.zivpn && !L.xray && !known;
 		var payloadText = d.payload || '';
 		var hint = [];
 		if (L.dns) hint.push('carried over DNS (SlowDNS)');
@@ -1443,28 +1489,25 @@ return view.extend({
 		if (L.payload) hint.push(L.enh ? 'payload sent in parts at [split], all HTTP replies skipped (Enhanced)' : 'HTTP payload before SSH');
 
 		rows.push(row('Profile name', bind('name')));
-		rows.push(row('Connection', select(L.xray ? 'x' : (L.zivpn ? 'z' : (custom ? '*' : presetKey)), PRESETS.map(function(x) { return [ x[0], x[1] ]; }).concat([ [ '*', custom && !known ? layerLabel(L) + ' (custom)' : 'Custom combination…' ], [ 'z', 'ZiVPN (UDP · Hysteria2)' ], [ 'x', 'Xray (VLESS / VMess / Trojan)' ] ]), function(v) {
+		rows.push(row('Connection', select(L.xray ? 'x' : (L.zivpn ? 'z' : (custom ? '*' : presetKey)), PRESETS.map(function(x) { return [ x[0], x[1] ]; }).concat(custom ? [ [ '*', layerLabel(L) + ' (custom)' ] ] : []).concat([ [ 'z', 'ZiVPN (UDP · Hysteria2)' ], [ 'x', 'Xray (VLESS / VMess / Trojan)' ] ]), function(v) {
 			var before = defPort(layers(d));
 			if (v === 'x') {
 				d.type = 'xray'; d.use_payload = d.use_tls = d.use_slowdns = d.enhanced = '0';
 				if (!d.port || d.port === before) d.port = '443';
-				self.customLayers = null;
 				return self.paintEditor();
 			}
 			if (v === 'z') {
 				d.type = 'zivpn'; d.use_payload = d.use_tls = d.use_slowdns = d.enhanced = '0';
 				if (!d.port || d.port === before) d.port = '5667';
-				self.customLayers = null;
 				return self.paintEditor();
 			}
 			if (d.type === 'zivpn' || d.type === 'xray') { d.type = ''; }
-			if (v === '*') { self.customLayers = id; return self.paintEditor(); }
-			self.customLayers = null;
+			if (v === '*') return;
 			var x = PRESETS.filter(function(y) { return y[0] === v; })[0];
 			d.use_payload = x[2] ? '1' : '0'; d.use_tls = x[3] ? '1' : '0'; d.enhanced = x[4] ? '1' : '0'; d.use_slowdns = x[5] ? '1' : '0';
 			if (!d.port || d.port === before) d.port = defPort(layers(d));
 			self.paintEditor();
-		}), L.xray ? 'VLESS, VMess or Trojan with TLS or REALITY. TCP + UDP.' : L.zivpn ? 'ZiVPN UDP tunnel. TCP + UDP, no UDPGW.' : (hint.length ? 'SSH ' + hint.join(' · ') + '.' : 'Plain SSH to the server.')));
+		}), L.xray ? 'VLESS, VMess or Trojan with TLS. TCP + UDP.' : L.zivpn ? 'ZiVPN UDP tunnel. TCP + UDP, no UDPGW.' : (hint.length ? 'SSH ' + hint.join(' · ') + '.' : 'Plain SSH to the server.')));
 		if (L.zivpn) {
 			rows.push(row('Server host', bind('host', { 'placeholder': 'sg1.example.com', 'autocapitalize': 'off', 'spellcheck': 'false' })));
 			rows.push(row('UDP port', bind('port', { 'inputmode': 'numeric', 'placeholder': '5667' }), '5667, or any port from 6000–19999.'));
@@ -1592,18 +1635,11 @@ return view.extend({
 					'click': function() { if (on || dis) return; d[key] = o[0]; if (after) after(o[0]); self.paintEditor(); } }, o[1]);
 			}));
 		};
-		if (!this.xrayVer) {
-			var xlog = E('textarea', { 'class': 'cbi-input-textarea tt-log', 'readonly': '', 'rows': '4', 'wrap': 'off', 'style': 'display:none' });
-			rows.push(E('div', { 'class': 'alert-message warning' }, [
-				E('strong', {}, 'Xray is not installed yet. '), 'Needs the Xray add-on (~30 MB). One-click install.',
-				E('div', { 'class': 'tt-actions' }, button('Install Xray', 'apply', function(ev) { self.saveDraft(true); self.installXray(ev.currentTarget, xlog); })),
-				xlog
-			]));
-		}
 		var link = E('input', { 'class': 'cbi-input-text tt-mono', 'type': 'text', 'placeholder': 'vless://…  vmess://…  trojan://…', 'spellcheck': 'false', 'autocapitalize': 'off' });
 		var fill = E('button', { 'class': 'btn cbi-button cbi-button-action', 'type': 'button', 'click': function() {
 			var v = parseXrayLink(link.value);
 			if (!v) { ui.addNotification(null, E('p', 'That is not a vless://, vmess:// or trojan:// link.'), 'warning'); return; }
+			if (v.reality) { ui.addNotification(null, E('p', 'REALITY links are not supported (since 1.9.0).'), 'warning'); return; }
 			var keep = d.name && d.name !== 'New profile';
 			[ 'host', 'port', 'uuid', 'pass', 'x_path', 'x_host', 'x_service', 'x_mode', 'x_flow', 'sni', 'fp', 'pbk', 'sid', 'spx', 'pcs', 'vcn' ].forEach(function(k) { d[k] = ''; });
 			Object.keys(v).forEach(function(k) { if (k !== 'name' || !keep) d[k] = v[k]; });
@@ -1611,10 +1647,10 @@ return view.extend({
 			ui.addNotification(null, E('p', 'Filled from the link: ' + xrayLabel(d) + '. Check it, then Save & connect.'), 'info');
 		} }, 'Fill');
 		rows.push(row('Import from link', E('div', { 'class': 'tt-inline' }, [ link, fill ]), 'Paste the link; fields fill in by themselves.'));
-		var reality = x.sec === 'reality', xdns = x.dns;
-		rows.push(row('Protocol', seg('x_proto', XPROTO, function(v) { return reality && v !== 'vless'; }), reality ? 'REALITY works with VLESS only.' : null));
+		var xdns = x.dns;
+		rows.push(row('Protocol', seg('x_proto', XPROTO)));
 		rows.push(row('Address', bind('host', { 'placeholder': 'sg1.example.com', 'autocapitalize': 'off', 'spellcheck': 'false' }),
-			xdns ? 'Server domain (sent as Host).' : reality ? 'Your server domain or IP.' : 'Server domain, or bug host / IP (then server in Host/SNI).'));
+			xdns ? 'Server domain (sent as Host).' : 'Server domain, or bug host / IP (then server in Host/SNI).'));
 		rows.push(row('Port', bind('port', { 'inputmode': 'numeric', 'placeholder': x.sec === 'none' ? '80' : '443' })));
 		if (x.proto === 'trojan') {
 			var pw = bind('pass', { 'type': 'password', 'autocomplete': 'new-password', 'style': 'flex:1 1 auto;min-width:0;width:auto' });
@@ -1625,8 +1661,8 @@ return view.extend({
 		} else {
 			rows.push(row('UUID', bind('uuid', Object.assign({ 'placeholder': 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' }, mono)), x.proto === 'vmess' ? 'VMess encryption is set to auto.' : null));
 		}
-		rows.push(row('Transport', seg('x_net', XNET, function(v) { return xdns ? (v === 'tcp' || v === 'grpc') : x.pay ? (v === 'grpc' || v === 'xhttp') : reality && (v === 'ws' || v === 'httpupgrade'); }),
-			xdns ? 'Over SlowDNS: WebSocket, HTTPUpgrade or XHTTP.' : x.pay ? 'With payload: TCP, WebSocket or HTTPUpgrade.' : reality ? 'WebSocket and HTTPUpgrade do not work with REALITY.' : 'Must match the server.'));
+		rows.push(row('Transport', seg('x_net', XNET, function(v) { return xdns ? (v === 'tcp' || v === 'grpc') : x.pay ? (v === 'grpc' || v === 'xhttp') : false; }),
+			xdns ? 'Over SlowDNS: WebSocket, HTTPUpgrade or XHTTP.' : x.pay ? 'With payload: TCP, WebSocket or HTTPUpgrade.' : 'Must match the server.'));
 		if (x.net === 'ws' || x.net === 'httpupgrade' || x.net === 'xhttp') {
 			rows.push(row('Path', bind('x_path', Object.assign({ 'placeholder': xdns ? (x.proto === 'trojan' ? '/trojan-ws' : '/' + x.proto) : '/' }, mono)), xdns ? 'Tomato: /vless, /vmess or /trojan-ws.' : 'Must match the server.'));
 			rows.push(row('Host header', bind('x_host', { 'placeholder': x.net === 'xhttp' ? 'optional' : 'server domain', 'autocapitalize': 'off', 'spellcheck': 'false' }),
@@ -1634,8 +1670,6 @@ return view.extend({
 		}
 		if (x.net === 'xhttp') rows.push(row('Mode', select(d.x_mode || 'auto', [ [ 'auto', 'Auto' ], [ 'packet-up', 'packet-up' ], [ 'stream-up', 'stream-up' ], [ 'stream-one', 'stream-one' ] ], function(v) { d.x_mode = v; }), 'Auto unless your seller says otherwise.'));
 		if (x.net === 'grpc') rows.push(row('Service name', bind('x_service', Object.assign({ 'placeholder': 'vless-grpc' }, mono)), 'gRPC service name from the server.'));
-		if (!xdns && !x.pay && x.proto === 'vless' && x.net === 'tcp' && x.sec !== 'none')
-			rows.push(row('Flow', select(d.x_flow || '', [ [ '', 'None' ], [ 'xtls-rprx-vision', 'xtls-rprx-vision' ] ], function(v) { d.x_flow = v; }), 'Vision: VLESS + TCP + TLS/REALITY only.'));
 		rows.push(row('Over SlowDNS', checkbox(xdns, function(v) {
 			d.use_slowdns = v ? '1' : '0';
 			if (v) { d.x_sec = 'none'; d.x_flow = ''; if (d.x_net === 'tcp' || d.x_net === 'grpc') d.x_net = 'ws'; }
@@ -1648,22 +1682,14 @@ return view.extend({
 			else { d.x_flow = ''; if (!d.ua) d.ua = UAS[0][0]; }
 			self.paintEditor();
 		}), 'Send your own HTTP request first, then Xray\'s request (TCP, WebSocket, HTTPUpgrade).'));
-		rows.push(row('Security', seg('x_sec', XSEC, function(v) { return x.pay && v === 'reality'; }, function(v) {
-			if (v === 'reality') { d.x_proto = 'vless'; if (d.x_net === 'ws' || d.x_net === 'httpupgrade') d.x_net = 'tcp'; }
+		rows.push(row('Security', seg('x_sec', XSEC, null, function(v) {
+			d.x_flow = ''; d.pbk = ''; d.sid = ''; d.spx = ''; d.fp = '';
 			if ((d.port === '80' && v !== 'none') ) d.port = '443';
 			if (d.port === '443' && v === 'none') d.port = '80';
 		})));
-		var fp = select(d.fp || 'chrome', XFP, function(v) { d.fp = v; });
 		if (x.sec === 'tls') {
 			rows.push(row('SNI', bind('sni', { 'placeholder': 'server domain', 'autocapitalize': 'off', 'spellcheck': 'false' }), 'TLS name. Use the bug host if your package checks SNI.'));
-			rows.push(row('Fingerprint', fp));
 			rows.push(row('Allow insecure', checkbox(d.insecure !== '0', function(v) { d.insecure = v ? '1' : '0'; }), 'Skip the certificate check (bug host SNI).'));
-		}
-		if (reality) {
-			rows.push(row('SNI', bind('sni', { 'placeholder': 'www.microsoft.com', 'autocapitalize': 'off', 'spellcheck': 'false' }), 'Site REALITY borrows, from the server config.'));
-			rows.push(row('Public key', bind('pbk', mono), 'Called pbk in the link.'));
-			rows.push(row('Short ID', bind('sid', mono), 'Called sid in the link. Can be empty.'));
-			rows.push(row('Fingerprint', fp));
 		}
 		return rows.concat(this.xrayPayloadRows(d, x));
 	},
@@ -1706,26 +1732,7 @@ return view.extend({
 		return rows;
 	},
 
-	installXray: function(btn, logEl, remove) {
-		var self = this, act = remove ? 'xray-remove' : 'xray-install';
-		if (!confirm(remove ? 'Remove the Xray add-on? Xray accounts stop working until it is installed again.' : 'Download and install the Xray add-on (about 11 MB download, 30 MB on flash)?')) return;
-		btn.disabled = true;
-		logEl.style.display = '';
-		logEl.value = 'Starting…';
-		var poll = function() {
-			return ctl([ 'xray-log' ]).then(function(t) {
-				logEl.value = t || 'Working…';
-				if (/installed Xray|removed Xray/.test(t || '')) {
-					logEl.value += '\nDone. Reloading the page…';
-					setTimeout(function() { location.reload(); }, 2500);
-					return;
-				}
-				if (/error:/.test(t || '')) { btn.disabled = false; return; }
-				setTimeout(poll, 2000);
-			});
-		};
-		return ctl([ act ]).then(function() { setTimeout(poll, 1500); });
-	},
+
 
 	saveDraft: function(apply) {
 		var d = this.draft, id = this.sel, self = this;
@@ -1822,6 +1829,8 @@ return view.extend({
 		r.uTiles = E('div', { 'class': 'tt-stats' });
 		r.uRange = E('div', { 'class': 'tt-seg', 'role': 'group', 'aria-label': 'Range' });
 		r.uBars = E('div', { 'class': 'tt-bars' });
+		r.uTitle = E('span');
+		r.uGrid = E('div', { 'class': 'tt-ugl' });
 		r.uAxis = E('div', { 'class': 'tt-baxis' });
 		r.uProf = E('div', { 'class': 'tt-ubox' });
 		r.uDev = E('div', { 'class': 'tt-ubox' });
@@ -1829,23 +1838,27 @@ return view.extend({
 		var g = function(o, d) { return self.get(o, d); };
 		this.loadUsage();
 		return [ trows([
-			trow('Usage', 'Tunnel traffic. Saved every 10 min and on Stop.', [
-				E('div', { 'class': 'tt-legend' }, [ E('span', {}, 'Click a bar for details.') ]), r.uRange
-			], [
+			trow('Usage', 'Tunnel traffic. Saved every 10 min and on Stop.', [], [
 				r.uTiles,
-				E('div', { 'class': 'tt-chart' }, [ r.uBars, r.uAxis ]),
+				E('div', { 'class': 'tt-chart' }, [
+					E('div', { 'class': 'tt-chart-h' }, [ r.uTitle, r.uRange ]),
+					E('div', { 'class': 'tt-ubars' }, [ r.uGrid, r.uBars ]),
+					r.uAxis
+				]),
 				E('div', { 'class': 'tt-ugrid' }, [ r.uProf, r.uDev ])
 			]),
-			trow('Usage settings', 'Kept 90 days (months: 2 years). Per device needs TUN.', [], [
-				row('Period starts on day', textInput(g('usage_reset_day', '1'), function(v) { self.set('usage_reset_day', v.trim()); }, { 'inputmode': 'numeric' }), 'Renewal day (1–28).'),
-				row('Warn at (GB per period)', textInput(g('usage_quota_gb', '0'), function(v) { self.set('usage_quota_gb', v.trim()); }, { 'inputmode': 'numeric' }), '0 = off. Notice at 80% and 100%.'),
-				E('div', { 'class': 'tt-actions' }, [
+			trow('Usage settings', 'Kept 90 days, months 2 years.', [], [
+				E('div', { 'class': 'tt-uset' }, [
+					E('label', {}, [ E('span', {}, 'Period starts on day'), textInput(g('usage_reset_day', '1'), function(v) { self.set('usage_reset_day', v.trim()); }, { 'inputmode': 'numeric' }), E('span', { 'class': 'tt-ss' }, '1–28') ]),
+					E('label', {}, [ E('span', {}, 'Warn at GB per period'), textInput(g('usage_quota_gb', '0'), function(v) { self.set('usage_quota_gb', v.trim()); }, { 'inputmode': 'numeric' }), E('span', { 'class': 'tt-ss' }, '0 = off') ]),
 					button('Save', 'save', function() { self.commit('Usage settings saved.').then(function() { self.paintUsage(); }); }),
-					button('Reset usage', 'remove', function() {
+					E('a', { 'href': '#', 'class': 'tt-ureset', 'click': function(ev) {
+						ev.preventDefault();
 						if (!confirm('Delete all usage statistics?')) return;
 						ctl([ 'usage-reset' ]).then(function() { return self.loadUsage(); });
-					})
-				])
+					} }, 'Reset usage…')
+				]),
+				E('div', { 'class': 'tt-note' }, 'Per device needs TUN mode. Notice at 80% and 100% of the warning.')
 			])
 		]) ];
 	},
@@ -1910,9 +1923,11 @@ return view.extend({
 				'click': function() { self.uSel = x.k; self.paintUsage(); } }, E('i', { 'style': 'height:' + Math.max(x.v ? 3 : 1, Math.round(x.v / max * 100)) + '%' })));
 		});
 		r.uAxis.innerHTML = '';
-		r.uAxis.appendChild(E('span', {}, list[0].label));
-		r.uAxis.appendChild(E('span', {}, 'max ' + fmtBytes(max)));
-		r.uAxis.appendChild(E('span', {}, list[list.length - 1].label));
+		var ticks = [];
+		[ 0, .25, .5, .75, 1 ].forEach(function(f) { var i = Math.round(f * (list.length - 1)); if (ticks.indexOf(i) < 0) ticks.push(i); });
+		ticks.forEach(function(i) { r.uAxis.appendChild(E('span', {}, list[i].label)); });
+		r.uGrid.innerHTML = '';
+		if (max > 1) [ 1, .5 ].forEach(function(f) { r.uGrid.appendChild(E('span', { 'style': 'top:' + ((1 - f) * 100) + '%' }, fmtBytes(max * f))); });
 
 		var sel = list.filter(function(x) { return x.k === self.uSel; })[0];
 		var agg = { profiles: {}, devices: {} };
@@ -1928,9 +1943,12 @@ return view.extend({
 			});
 		});
 		var title = sel.label + ' · ' + fmtBytes(sel.v);
+		r.uTitle.innerHTML = '';
+		r.uTitle.appendChild(E('strong', {}, title));
+		r.uTitle.appendChild(E('span', { 'class': 'tt-muted' }, list.length > 1 ? ' · click a bar for another ' + (sel.month ? 'month' : 'day') : ''));
 		var listBox = function(box, head, obj, isDev) {
 			box.innerHTML = '';
-			box.appendChild(E('h4', {}, title + ' · ' + head));
+			box.appendChild(E('h4', {}, head));
 			var ids = Object.keys(obj).sort(function(a, b) { return (obj[b].rx + obj[b].tx) - (obj[a].rx + obj[a].tx); });
 			if (!ids.length) { box.appendChild(E('em', { 'class': 'tt-muted' }, isDev ? (self.get('net_mode', 'tun') === 'tun' ? 'No device traffic recorded.' : 'Needs TUN mode.') : 'No traffic.')); return; }
 			var tot = 0;
@@ -1960,8 +1978,8 @@ return view.extend({
 				} }, all ? 'Show less' : 'Show all (' + ids.length + ')')
 			]));
 		};
-		listBox(r.uProf, 'by profile', agg.profiles, false);
-		listBox(r.uDev, 'by device', agg.devices, true);
+		listBox(r.uProf, 'By account', agg.profiles, false);
+		listBox(r.uDev, 'By device', agg.devices, true);
 	},
 
 	renderSettings: function() {
@@ -1973,6 +1991,7 @@ return view.extend({
 			[ 'rules', 'Rules', 'Direct, tunnel or block by site' ],
 			[ 'schedule', 'Schedule', 'Switch account, mode or tunnel on/off by time' ],
 			[ 'telegram', 'Telegram', 'Bot, alerts, remote control' ],
+			[ 'zash', 'Zashboard', 'Clash API, live dashboard' ],
 			[ 'look', 'Appearance', 'Banner' ],
 			[ 'about', 'About & update', 'Version, update, credits' ]
 		];
@@ -2042,12 +2061,13 @@ return view.extend({
 			button('Reset', 'reset', function() { uci.unload(CONF); uci.load(CONF).then(function() { self.show('settings'); }); })
 		]);
 		if (sub === 'about') return this.renderAbout();
+		if (sub === 'zash') return [ this.renderZash(), foot ];
 		if (sub === 'telegram') return this.renderTelegram();
 		if (sub === 'schedule') return this.renderSchedule();
 		if (sub === 'rules') return this.renderRules();
 		if (sub === 'changeip') return [ this.renderChangeIP(), foot ];
 		if (sub === 'look') {
-			var cur = g('banner', 'tomato');
+			var cur = bannerKey(g('banner', 'tomato'));
 			if (cur === 'default') cur = 'tomato';
 			var grid = E('div', { 'class': 'tt-bgrid', 'role': 'radiogroup', 'aria-label': 'Banner' });
 			var prev = E('div');
@@ -2119,7 +2139,7 @@ return view.extend({
 				row('Manage dnsmasq', flag('manage_dnsmasq', '1'), 'Restored on Stop.'),
 				row('Router traffic through the tunnel', flag('router_self', '1'), 'Speedtest, opkg and curl on the router use the tunnel too. DNS, NTP, ping and Tomato Tunnel itself stay direct.'),
 				row('Direct IPs / devices', bypass, 'One IP, CIDR or device per line skips the tunnel.'),
-				row('Tailscale', sel('tailscale', 'auto', [ [ 'auto', 'Through the tunnel (auto)' ], [ '0', 'Off · direct' ] ]), 'TUN only. Login, relays and exit node use the tunnel.'),
+				row('Tailscale', sel('tailscale', 'auto', [ [ 'auto', 'Through the tunnel (auto)' ], [ '0', 'Off · direct' ] ]), 'TUN only. Auto: login, relays and exit node use the tunnel. Off: Tailscale uses the WAN, LAN still reaches the tailnet.'),
 				row('Direct sites, Indonesian IPs, ad blocking', E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); self.sub = 'rules'; self.show('settings'); } }, 'Moved to Settings › Rules'), 'Your old settings were copied there on update.'),
 				row('SSH compatibility', sel('ssh_compat', 'auto', [ [ 'auto', 'Auto (recommended)' ], [ 'legacy', 'Legacy (old Dropbear first)' ], [ 'modern', 'Modern only' ] ]),
 					'Old Dropbear is handled automatically.')
@@ -2492,27 +2512,11 @@ return view.extend({
 
 	renderRules: function() {
 		var self = this, g = function(o, d) { return self.get(o, d); };
-		var listBox = E('div'), setBox = E('div'), chkOut = E('div'), memNote = E('div', { 'class': 'tt-note' });
+		var listBox = E('div'), setBox = E('div'), memNote = E('div', { 'class': 'tt-note' });
 		var paint = function() { self.paintRuleList(listBox); self.paintRuleSets(setBox); self.paintRuleMem(memNote); };
 		this.refs.rulesPaint = paint;
 		this.loadRulesState().then(paint);
 		paint();
-		var chkIn = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'placeholder': 'e.g. ads.doubleclick.net or 1.2.3.4', 'aria-label': 'Site or IP to check', 'spellcheck': 'false',
-			'keydown': function(ev) { if (ev.key === 'Enter') { ev.preventDefault(); check(); } } });
-		var check = function() {
-			var v = chkIn.value.trim();
-			if (!v) return;
-			chkOut.innerHTML = '';
-			chkOut.appendChild(E('em', { 'class': 'tt-muted' }, 'Checking…'));
-			ctlJSON([ 'rules-check', v ]).then(function(r) {
-				chkOut.innerHTML = '';
-				if (!r || r.error) { chkOut.appendChild(E('div', { 'class': 'tt-bad' }, (r && r.error) || 'No answer')); return; }
-				var rows = [ E('div', { 'class': 'tt-drow' }, [ E('span', {}, r.site), E('span', {}, self.ruleBadge(r.action)) ]) ];
-				rows.push(E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Caught by'), E('span', {}, !r.on ? 'Rules are off' : (r.index < 0 ? 'Nothing matched (“When nothing matches”)' : r.rule + ' · ' + r.detail)) ]));
-				if (r.also && r.also.length) rows.push(E('div', { 'class': 'tt-drow' }, [ E('span', { 'class': 'tt-muted' }, 'Also matches'), E('span', {}, r.also.join(' · ')) ]));
-				chkOut.appendChild(E('div', { 'class': 'tt-box tt-rchk' }, rows));
-			});
-		};
 		return [
 			section('Rules', [
 				row('Use rules', checkbox(g('rules', '0') === '1', function(v) { self.set('rules', v ? '1' : '0'); }), 'Off: everything goes through the tunnel.'),
@@ -2534,11 +2538,6 @@ return view.extend({
 					'Lists stay on the router, so rules keep working when a link is down.'),
 				memNote
 			]),
-			section('Check a site', [
-				E('div', { 'class': 'tt-inline tt-rchkin' }, [ chkIn, button('Check', 'action', check) ]),
-				chkOut,
-				E('div', { 'class': 'tt-note' }, 'Uses the saved rules. Press Save & Apply first after a change.')
-			], 'Which rule would catch it?'),
 			E('div', { 'class': 'cbi-page-actions tt-pgact' }, [
 				button('Save & Apply', 'apply', function(ev) { self.applySettings(ev.currentTarget); }), ' ',
 				button('Reset', 'reset', function() { uci.unload(CONF); uci.load(CONF).then(function() { self.show('settings'); }); })
@@ -2650,9 +2649,14 @@ return view.extend({
 		box.appendChild(list);
 	},
 
+	ruleMB: function(n) {
+		var mb = n * 24 / 1048576;
+		return (mb < 1 ? '<1' : (mb < 10 ? mb.toFixed(1) : Math.round(mb))) + ' MB';
+	},
+
 	paintRuleMem: function(el) {
 		var st = this.rulesSt || {}, n = st.entries || 0;
-		el.textContent = n ? 'In memory: ' + n.toLocaleString() + ' entries · about ' + Math.max(1, Math.round(n * 90 / 1048576)) + ' MB RAM.' : '';
+		el.textContent = n ? 'In memory: ' + n.toLocaleString() + ' entries · about ' + this.ruleMB(n) + ' RAM.' : '';
 	},
 
 	ago: function(ts) {
@@ -3101,11 +3105,9 @@ return view.extend({
 			section('Update', [
 				this.refs.updInfo,
 				this.refs.updLog,
-				row('Channel', select(g('update_channel', 'stable'), [ [ 'stable', 'Stable' ], [ 'beta', 'Beta (pre-release)' ] ], function(v) { self.set('update_channel', v); })),
-				row('Daily check', checkbox(g('update_check', '1') === '1', function(v) { self.set('update_check', v ? '1' : '0'); }), 'Notice only, never installs by itself.'),
+				row('Channel', select(g('update_channel', 'stable'), [ [ 'stable', 'Stable' ], [ 'beta', 'Beta (pre-release)' ] ], function(v) { self.set('update_channel', v); }), 'Checked once a day. Notice only, never installs by itself.'),
 				E('div', { 'class': 'tt-actions' }, button('Save', 'save', function() { self.commit(); }))
 			], 'Installs from GitHub. Settings are kept.'),
-			this.renderXrayBox(),
 			section('Credits', [
 				E('div', { 'class': 'tt-author' }, [
 					E('div', { 'class': 'tt-authi' }, [
@@ -3118,39 +3120,60 @@ return view.extend({
 						E('a', { 'class': 'btn cbi-button cbi-button-neutral', 'href': 'https://github.com/' + REPO + '/blob/main/docs/GUIDE.md', 'target': '_blank', 'rel': 'noopener' }, 'Guide'),
 						E('a', { 'class': 'btn cbi-button cbi-button-neutral', 'href': 'https://github.com/' + REPO, 'target': '_blank', 'rel': 'noopener' }, 'Source on GitHub')
 					])
-				]),
-				E('h4', { 'class': 'tt-thxh' }, 'Thanks to'),
-				E('div', { 'class': 'tt-thxg' }, [
-					[ 'wegare', 'https://github.com/wegare123/stl', 'stl', 'SSH injector for OpenWrt, the starting idea' ],
-					[ 'heiher', 'https://github.com/heiher/hev-socks5-tunnel', 'hev-socks5-tunnel', 'TUN to SOCKS5 (MIT)' ],
-					[ 'David Fifield', 'https://www.bamsoftware.com/software/dnstt/', 'dnstt', 'the DNS tunnel behind SlowDNS' ],
-					[ 'apernet', 'https://github.com/apernet/hysteria', 'Hysteria', 'QUIC core behind ZiVPN (MIT)' ],
-					[ 'XTLS', 'https://github.com/XTLS/Xray-core', 'Xray-core', 'VLESS, VMess, Trojan, REALITY (MPL-2.0)' ],
-					[ 'Go team', 'https://pkg.go.dev/golang.org/x/crypto/ssh', 'x/crypto/ssh', 'the SSH client' ],
-					[ 'OpenWrt & ImmortalWrt', 'https://openwrt.org/', 'OpenWrt', 'the firmware and LuCI' ],
-					[ 'ePro Dev. Team', null, 'HTTP Custom', 'inspiration for the payload modes' ]
-				].map(function(t) {
-					return E(t[1] ? 'a' : 'div', { 'class': 'tt-thxc', 'href': t[1], 'target': t[1] ? '_blank' : null, 'rel': t[1] ? 'noopener' : null }, [
-						E('span', { 'class': 'tt-thxt' }, [ E('strong', {}, t[0]), E('span', { 'class': 'tt-thxp tt-mono' }, t[2]) ]),
-						E('span', { 'class': 'tt-ss' }, t[3])
-					]);
-				}))
+				])
 			])
 		];
 	},
 
-	renderXrayBox: function() {
-		var self = this, log = E('textarea', { 'class': 'cbi-input-textarea tt-log', 'readonly': '', 'rows': '5', 'wrap': 'off', 'style': 'display:none' });
-		var on = !!this.xrayVer;
-		return section('Xray add-on', [
-			table(null, [
-				[ E('strong', {}, 'Status'), on ? E('span', { 'class': 'tt-ok' }, this.xrayVer) : E('span', { 'class': 'tt-muted' }, 'Not installed') ]
-			].concat(this.xraySys ? [ [ E('strong', {}, 'System xray-core'), E('span', {}, [ this.xraySys.split(' (')[0], E('br'), E('small', { 'class': 'tt-muted' }, 'Found (e.g. PassWall) but not used: own build needed.') ]) ] ] : [])),
-			E('div', { 'class': 'tt-actions' }, on
-				? button('Remove Xray', 'remove', function(ev) { self.installXray(ev.currentTarget, log, true); })
-				: button('Install Xray', 'apply', function(ev) { self.installXray(ev.currentTarget, log); })),
-			log
-		], 'For Xray accounts only. ~30 MB, updated with Tomato Tunnel.');
+	zashURL: function() {
+		var h = location.hostname, port = this.get('api_port', '9696'), sec = this.get('api_secret', '');
+		var host = h.indexOf(':') >= 0 ? '[' + h + ']' : h;
+		return 'http://' + host + ':' + port + '/ui/?hostname=' + encodeURIComponent(h) + '&port=' + encodeURIComponent(port) +
+			'&secret=' + encodeURIComponent(sec) + '&label=' + encodeURIComponent('Tomato Tunnel') + '&disableUpgradeCore=1&disableTunMode=1#/proxies';
+	},
+
+	openZash: function() {
+		if (!this.zash || !this.zash.installed) {
+			ui.addNotification(null, E('p', 'Zashboard files are missing. Reinstall Tomato Tunnel.'), 'info');
+			this.sub = 'zash';
+			return this.show('settings');
+		}
+		if (this.get('api_enabled', '1') === '0') {
+			ui.addNotification(null, E('p', 'Turn on the Clash API first: Settings › Zashboard.'), 'info');
+			this.sub = 'zash';
+			return this.show('settings');
+		}
+		window.open(this.zashURL(), '_blank', 'noopener');
+	},
+
+	renderZash: function() {
+		var self = this, z = this.zash || {}, live = (this.st && this.st.state || 'stopped') !== 'stopped';
+		var on = this.get('api_enabled', '1') !== '0';
+		var sec = textInput(this.get('api_secret', ''), function(v) { self.set('api_secret', v.trim()); }, { 'type': 'password', 'class': 'cbi-input-text tt-mono', 'autocomplete': 'off', 'spellcheck': 'false', 'style': 'flex:1 1 auto;min-width:0;width:auto' });
+		var eye = E('button', { 'class': 'btn cbi-button cbi-button-neutral', 'type': 'button', 'style': 'flex:0 0 auto;margin:0', 'click': function() {
+			var show = sec.type === 'password'; sec.type = show ? 'text' : 'password'; eye.textContent = show ? 'Hide' : 'Show';
+		} }, 'Show');
+		var gen = E('button', { 'class': 'btn cbi-button cbi-button-neutral', 'type': 'button', 'style': 'flex:0 0 auto;margin:0', 'click': function() {
+			var b = new Uint8Array(12);
+			(window.crypto || window.msCrypto).getRandomValues(b);
+			var v = Array.prototype.map.call(b, function(x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+			sec.value = v;
+			self.set('api_secret', v);
+		} }, 'New');
+		var port = this.get('api_port', '9696');
+		var url = 'http://' + location.hostname + ':' + port;
+		var rows = [
+			row('Clash API', checkbox(on, function(v) { self.set('api_enabled', v ? '1' : '0'); }), 'Lets Zashboard read live traffic, connections, rules and log. Off = no extra RAM.'),
+			row('Listen on', select(this.get('api_listen', '0.0.0.0'), [ [ '0.0.0.0', 'LAN and router (0.0.0.0)' ], [ '127.0.0.1', 'This router only (127.0.0.1)' ] ], function(v) { self.set('api_listen', v); }),
+				'WAN stays closed by the firewall.'),
+			row('Port', textInput(port, function(v) { self.set('api_port', v.trim()); }, { 'inputmode': 'numeric', 'placeholder': '9696' })),
+			row('Secret', E('div', { 'class': 'tt-inline' }, [ sec, eye, gen ]), 'Made on first start. Sent to Zashboard for you, no setup screen.'),
+			row('Status', E('div', {}, [
+				E('div', {}, on && live ? [ E('span', { 'class': 'tt-ok' }, 'API running · '), E('span', { 'class': 'tt-mono' }, url) ] : E('span', { 'class': 'tt-muted' }, on ? 'Starts with the tunnel.' : 'Clash API is off.')),
+				E('div', { 'class': 'tt-actions' }, button('Open Zashboard', 'action', function() { self.openZash(); }))
+			]), 'Opens already connected.')
+		];
+		return section('Zashboard', rows, 'Live dashboard for traffic, connections, rules and log. Built in' + (z.installed && z.installed !== 'installed' ? ' (Zashboard v' + z.installed + ')' : '') + '.');
 	},
 
 	paintUpdate: function() {
@@ -3183,7 +3206,15 @@ return view.extend({
 		this.updating = true;
 		this.refs.updLog.style.display = '';
 		this.refs.updLog.value = 'Starting…';
-		return ctl([ 'update-install' ]).then(function() { return self.refreshUpdateLog(); });
+		return ctl([ 'update-install' ]).then(function(r) {
+			if (/busy/.test(r)) {
+				self.updating = false;
+				btn.disabled = false;
+				self.refs.updLog.value = 'An update is already running. Try again in a minute.';
+				return;
+			}
+			return self.refreshUpdateLog();
+		});
 	},
 
 	refreshUpdateLog: function() {

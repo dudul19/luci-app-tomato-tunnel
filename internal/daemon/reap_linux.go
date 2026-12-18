@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/dudul19/tomato-tunnel/internal/logx"
-	"github.com/dudul19/tomato-tunnel/internal/tunnel"
 )
 
 func reapXrayLoop(ctx context.Context, log *logx.Logger) {
@@ -59,7 +58,7 @@ func strayXray(self int) []int {
 			continue
 		}
 		ppid := parentPID(e.Name())
-		if (ppid == self && !tunnel.XrayLive(pid)) || ppid == 1 {
+		if ppid == self || ppid == 1 {
 			out = append(out, pid)
 		}
 	}

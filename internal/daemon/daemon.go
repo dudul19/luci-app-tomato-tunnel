@@ -136,6 +136,7 @@ type Daemon struct {
 	hev      *exec.Cmd
 	hevDone  chan struct{}
 	hevFails int
+	hevNext  time.Time
 	svcs     []interface{ Close() }
 
 	use          *usage.Store
@@ -144,6 +145,7 @@ type Daemon struct {
 	lastIPChange time.Time
 	lastIP       map[string]time.Time
 	bal          *balancer
+	api          *clashAPI
 	flows        flowTable
 	mainBad      atomic.Bool
 	failRun      int
@@ -207,7 +209,9 @@ func (d *Daemon) track(c net.Conn, addr, account, rule string) net.Conn {
 	}
 	f := d.flows.add(proto, addr, account)
 	f.rule = rule
-	return &trackConn{Conn: c, f: f, t: &d.flows}
+	tc := &trackConn{Conn: c, f: f, t: &d.flows}
+	f.stop.Store(func() { tc.Close() })
+	return tc
 }
 
 func (d *Daemon) BlockQUIC() bool {
@@ -255,7 +259,9 @@ func (d *Daemon) directRelay(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, d
 		f := d.flows.add("udp", dst.String(), "Direct")
 		f.rule = label
 		fp.Store(f)
-		return &trackRelay{UDPRelay: r, f: f, t: &d.flows}, true, nil
+		tr := &trackRelay{UDPRelay: r, f: f, t: &d.flows}
+		f.stop.Store(func() { tr.Close() })
+		return tr, true, nil
 	}
 }
 
@@ -284,7 +290,9 @@ func (d *Daemon) nativeUDPFor(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, 
 	f := d.flows.add("udp", "", name)
 	f.rule = label
 	fp.Store(f)
-	return &trackRelay{UDPRelay: r, f: f, t: &d.flows}, native, nil
+	tr := &trackRelay{UDPRelay: r, f: f, t: &d.flows}
+	f.stop.Store(func() { tr.Close() })
+	return tr, native, nil
 }
 
 func (d *Daemon) nativeUDP(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, data []byte)) (proxy.UDPRelay, bool, error) {
@@ -383,7 +391,9 @@ func Run(cfgPath string, foreground bool) error {
 	go d.scheduleLoop(ctx)
 	go d.modemStatus()
 	go d.balanceLoop(ctx)
+	go d.sitesLoop(ctx)
 	go reapXrayLoop(ctx, d.log)
+	go removeOldAddons(ctx, d.log)
 	if cfg.Main.UpdateCheck {
 		go d.updateLoop(ctx)
 	}
@@ -415,6 +425,9 @@ func (d *Daemon) startServices() error {
 			return fmt.Errorf("DNS port %d: %v", m.DNSPort, err)
 		}
 		d.svcs = append(d.svcs, dns)
+	}
+	if err := d.startAPI(); err != nil {
+		d.log.Warnf("api", "Clash API not started: %v", err)
 	}
 	return nil
 }
@@ -479,11 +492,6 @@ func (d *Daemon) activate(pool *tunnel.Pool, countReconnect bool) {
 
 func (d *Daemon) hevTarget() (string, int) {
 	m := d.conf().Main
-	if p := d.pool.Load(); p != nil && p.IsXray() && !d.balancing() {
-		if port := p.XrayPort(); port > 0 {
-			return "127.0.0.1", port
-		}
-	}
 	host := m.SocksListen
 	if host == "0.0.0.0" || host == "" {
 		host = "127.0.0.1"
@@ -522,7 +530,7 @@ func (d *Daemon) stopHev() {
 }
 
 func XrayOpts(m config.Main) tunnel.XrayOpts {
-	return tunnel.XrayOpts{DirectDomains: m.DirectDomains, BlockAds: m.BlockAds, BlockQUIC: m.QUICMode != "off", CheckURL: m.CheckURL, RunDir: RunDir}
+	return tunnel.XrayOpts{CheckURL: m.CheckURL}
 }
 
 func (d *Daemon) newPool(p config.Profile) *tunnel.Pool {
@@ -533,21 +541,6 @@ func (d *Daemon) newPool(p config.Profile) *tunnel.Pool {
 	}
 	np := tunnel.NewPool(p, m.SSHCompat, iface, d.log)
 	np.X = XrayOpts(m)
-	if xr, notes := d.ruleEngine().XrayRules(true); len(xr) > 0 {
-		keep := map[string]any{"type": "field", "ip": []string{m.DNSServer}, "port": "53", "outboundTag": "proxy"}
-		if u, err := url.Parse(m.CheckURL); err == nil && u.Hostname() != "" {
-			np.X.Rules = append(np.X.Rules, map[string]any{"type": "field", "domain": []string{"full:" + u.Hostname()}, "outboundTag": "proxy"})
-		}
-		if net.ParseIP(m.DNSServer) != nil {
-			np.X.Rules = append(np.X.Rules, keep)
-		}
-		np.X.Rules = append(np.X.Rules, xr...)
-		for _, n := range notes {
-			d.log.Warnf("rules", "%s", n)
-		}
-	}
-
-	np.X.Shared = d.balancing()
 	return np
 }
 
@@ -1202,8 +1195,7 @@ func (d *Daemon) startHev() error {
   mtu: 8500
   multi-queue: false
   ipv4: 172.29.255.1
-  ipv6: 'fd7a:7454::1'
-socks5:
+%ssocks5:
   port: %d
   address: %s
   udp: 'udp'
@@ -1211,7 +1203,7 @@ misc:
   log-level: warn
   limit-nofile: 65535
   tcp-read-write-timeout: %d
-`, TunName, port, host, IdleTCP.Milliseconds())
+`, TunName, hevIPv6(), port, host, IdleTCP.Milliseconds())
 	if err := os.WriteFile(conf, []byte(yml), 0600); err != nil {
 		return err
 	}
@@ -1250,6 +1242,9 @@ misc:
 			msg := strings.TrimSpace(out.String())
 			if msg == "" {
 				msg = "exited right away"
+				if st := cmd.ProcessState; st != nil {
+					msg += " (" + st.String() + ")"
+				}
 			}
 			return fmt.Errorf("TUN helper failed: %s", msg)
 		default:
@@ -1261,6 +1256,16 @@ misc:
 		time.Sleep(100 * time.Millisecond)
 	}
 	return fmt.Errorf("%s did not appear", TunName)
+}
+
+func hevIPv6() string {
+	for _, k := range []string{"all", "default"} {
+		b, err := os.ReadFile("/proc/sys/net/ipv6/conf/" + k + "/disable_ipv6")
+		if err != nil || strings.TrimSpace(string(b)) != "0" {
+			return ""
+		}
+	}
+	return "  ipv6: 'fd7a:7454::1'\n"
 }
 
 func killStaleHev(conf string) {
@@ -1292,13 +1297,17 @@ func (d *Daemon) ensureHev() {
 	default:
 		return
 	}
-	if d.hevFails >= 3 {
+	if d.hevFails >= 3 && time.Now().Before(d.hevNext) {
 		return
 	}
 	d.log.Warnf("tun", "TUN helper exited, restarting it")
 	if err := d.startHev(); err != nil {
 		d.hevFails++
 		d.log.Errorf("tun", "%v", err)
+		if d.hevFails >= 3 {
+			d.hevNext = time.Now().Add(time.Minute)
+			d.log.Errorf("tun", "TUN helper failed %d times, LAN has no internet; trying again every minute", d.hevFails)
+		}
 		return
 	}
 	d.hevFails = 0
@@ -1307,6 +1316,7 @@ func (d *Daemon) ensureHev() {
 
 func (d *Daemon) shutdown() {
 	d.set(func(s *Status) { s.State = "stopped" })
+	d.stopAPI()
 	if p := d.pool.Swap(nil); p != nil {
 		p.Close()
 	}

@@ -45,6 +45,10 @@ type Main struct {
 	RouterSelf    bool
 	BalanceSticky bool
 	UnifiedDelay  bool
+	APIOn         bool
+	APIListen     string
+	APIPort       int
+	APISecret     string
 	FallbackBack  bool
 	BlockQUIC     bool
 	QUICMode      string
@@ -388,7 +392,6 @@ func readMain(m *Main, s *uci.Section) {
 	m.LogLevel = oneOf(s.Get("log_level", m.LogLevel), m.LogLevel, "info", "debug", "error")
 	m.UpdateRepo = Repo
 	m.UpdateChannel = oneOf(s.Get("update_channel", m.UpdateChannel), m.UpdateChannel, "stable", "beta")
-	m.UpdateCheck = b(s, "update_check", m.UpdateCheck)
 	m.ExpiryWarn = n(s, "expiry_warn", m.ExpiryWarn, 0, 60)
 	m.UsageResetDay = n(s, "usage_reset_day", m.UsageResetDay, 1, 28)
 	m.UsageQuotaGB = n(s, "usage_quota_gb", m.UsageQuotaGB, 0, 1000000)
@@ -409,6 +412,10 @@ func readMain(m *Main, s *uci.Section) {
 	m.RouterSelf = b(s, "router_self", true)
 	m.BalanceSticky = b(s, "balance_sticky", false)
 	m.UnifiedDelay = b(s, "unified_delay", true)
+	m.APIOn = b(s, "api_enabled", true)
+	m.APIListen = s.Get("api_listen", "0.0.0.0")
+	m.APIPort = n(s, "api_port", 9696, 1, 65535)
+	m.APISecret = s.Get("api_secret", "")
 	m.FallbackBack = b(s, "fallback_return", true)
 	m.QUICMode = quicMode(s.Options["block_quic"])
 	m.BlockQUIC = m.QUICMode != "off"

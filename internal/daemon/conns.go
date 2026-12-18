@@ -30,6 +30,9 @@ type flow struct {
 	rx, tx  atomic.Int64
 	lrx     int64
 	ltx     int64
+	stop    atomic.Value
+	arx     int64
+	atx     int64
 }
 
 type flowTable struct {

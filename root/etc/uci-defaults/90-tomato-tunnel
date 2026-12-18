@@ -32,6 +32,10 @@ if [ "$(uci -q get tomato-tunnel.main.banner_edition)" != xmas2026 ]; then
 	uci set tomato-tunnel.main.banner_edition=xmas2026
 	uci commit tomato-tunnel
 fi
+if [ -z "$(uci -q get tomato-tunnel.main.api_secret)" ]; then
+	uci set tomato-tunnel.main.api_secret="$(head -c 12 /dev/urandom | hexdump -e '12/1 "%02x"')"
+	uci commit tomato-tunnel
+fi
 if ! uci -q get tomato-tunnel.bot >/dev/null; then
 	uci set tomato-tunnel.bot=bot
 	uci set tomato-tunnel.bot.enabled=0

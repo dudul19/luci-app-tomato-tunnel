@@ -79,10 +79,6 @@ func TestMatchOrder(t *testing.T) {
 	if h[1] != 4 || h[len(h)-1] != 2 {
 		t.Fatalf("hits %v", h)
 	}
-	xr, _ := e.XrayRules(true)
-	if len(xr) != 4 {
-		t.Fatalf("xray rules %d", len(xr))
-	}
 }
 
 func TestDisabledAndDefault(t *testing.T) {
@@ -133,9 +129,6 @@ func TestListPorts(t *testing.T) {
 		if l.Match(q) != want {
 			t.Fatalf("%+v want %v", q, want)
 		}
-	}
-	if l.xrayPorts() != "3478,5000-5100" {
-		t.Fatal(l.xrayPorts())
 	}
 }
 

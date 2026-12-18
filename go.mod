@@ -6,8 +6,8 @@ require (
 	github.com/apernet/hysteria/core/v2 v2.13.0
 	github.com/xtaci/kcp-go/v5 v5.6.8
 	github.com/xtaci/smux v1.5.24
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.63.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	www.bamsoftware.com/git/dnstt.git v1.20260501.0
 )
 

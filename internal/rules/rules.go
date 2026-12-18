@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -348,8 +349,8 @@ func normName(s string) string {
 
 type List struct {
 	Name    string
-	full    map[string]struct{}
-	suffix  map[string]struct{}
+	full    nameSet
+	suffix  nameSet
 	kw      []string
 	v4      []v4range
 	v6      []netip.Prefix
@@ -363,7 +364,7 @@ func (l *List) Domains() int {
 	if l == nil {
 		return 0
 	}
-	return len(l.full) + len(l.suffix) + len(l.kw)
+	return l.full.Len() + l.suffix.Len() + len(l.kw)
 }
 
 func (l *List) Size() int {
@@ -391,13 +392,13 @@ func (l *List) Match(q Query) bool {
 }
 
 func (l *List) HasName(n string) bool {
-	if _, ok := l.full[n]; ok {
+	if l.full.Has(n) {
 		return true
 	}
-	if len(l.suffix) > 0 {
+	if l.suffix.Len() > 0 {
 		s := n
 		for {
-			if _, ok := l.suffix[s]; ok {
+			if l.suffix.Has(s) {
 				return true
 			}
 			i := strings.IndexByte(s, '.')
@@ -500,9 +501,20 @@ var AdDomains = []string{
 }
 
 func builtinAds() *List {
-	l := &List{Name: "Built-in ads", suffix: map[string]struct{}{}}
-	for _, d := range AdDomains {
-		l.suffix[d] = struct{}{}
+	return &List{Name: "Built-in ads", suffix: newNameSet(slices.Clone(AdDomains))}
+}
+
+func (r Rule) ListName() string {
+	if r.list == nil {
+		return ""
 	}
-	return l
+	return r.list.Name
+}
+
+func (r Rule) ListSize() int {
+	l := r.list
+	if l == nil {
+		return 0
+	}
+	return l.full.Len() + l.suffix.Len() + len(l.kw) + len(l.v4) + len(l.v6) + len(l.ranges4) + len(l.ports)
 }

@@ -70,7 +70,7 @@ func writeAtomic(path string, b []byte) error {
 }
 
 func memoryKB(s Stats) int {
-	return (s.Full+s.Suffix)*90/1024 + s.Keyword/10 + s.IPs*24/1024
+	return (s.Full+s.Suffix)*24/1024 + s.Keyword/10 + s.IPs*24/1024
 }
 
 type entry struct {
@@ -287,7 +287,8 @@ func LoadList(path string) (*List, error) {
 		return nil, err
 	}
 	defer f.Close()
-	l := &List{full: map[string]struct{}{}, suffix: map[string]struct{}{}}
+	l := &List{}
+	var full, suffix []string
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		t := sc.Text()
@@ -297,9 +298,9 @@ func LoadList(path string) (*List, error) {
 		v := t[2:]
 		switch t[0] {
 		case 'F':
-			l.full[v] = struct{}{}
+			full = append(full, v)
 		case 'S':
-			l.suffix[v] = struct{}{}
+			suffix = append(suffix, v)
 		case 'K':
 			l.kw = append(l.kw, v)
 		case 'N':
@@ -312,6 +313,7 @@ func LoadList(path string) (*List, error) {
 			}
 		}
 	}
+	l.full, l.suffix = newNameSet(full), newNameSet(suffix)
 	l.finish()
 	return l, sc.Err()
 }

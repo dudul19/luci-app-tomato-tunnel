@@ -34,7 +34,7 @@ type Pool struct {
 	RX, TX  atomic.Int64
 	streams atomic.Int64
 	zv      client.Client
-	xr      *xrayProc
+	xr      *xrayConn
 	dnsLn   net.Listener
 	X       XrayOpts
 }
@@ -422,7 +422,7 @@ type countConn struct {
 	net.Conn
 	p    *Pool
 	s    *slot
-	xr   *xrayProc
+	xr   *xrayConn
 	once sync.Once
 }
 

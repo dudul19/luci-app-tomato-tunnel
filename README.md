@@ -16,8 +16,8 @@
 SSH, ZiVPN and Xray tunnel client for OpenWrt with a LuCI page. SSH is the
 base, and you add the layers you need on top of it. ZiVPN needs only host, port
 and password. Xray accounts
-(VLESS, VMess, Trojan with WebSocket, HTTPUpgrade, gRPC, XHTTP, TLS or REALITY)
-are imported by pasting the link.
+(VLESS, VMess, Trojan with WebSocket, HTTPUpgrade, gRPC, XHTTP, with or without
+TLS) are imported by pasting the link. Xray and Zashboard are built in.
 
 **Guide:** [English](docs/GUIDE.md) · [Bahasa Indonesia](docs/GUIDE.id.md). Every
 feature, setting and payload tag is explained there.
@@ -38,27 +38,28 @@ Dashboard (v1.9.0) on ImmortalWrt with the router's own LuCI theme, two Xray acc
   UDP sockets (default 1, up to 4 for carriers that slow down each UDP
   flow) and extra polls can be set per account.
 - **ZiVPN** (host, port, password) and **Xray** (VLESS, VMess, Trojan over
-  TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with TLS or REALITY), imported
+  TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP, with or without TLS), imported
   from a link. Xray also runs over SlowDNS, or behind your own payload
   (Enhanced, inside or before TLS) with no change on the server.
 - **TUN** (whole LAN, TCP and UDP), TCP redirect, or a SOCKS5 port for
   OpenClash and PassWall. DNS through the tunnel.
-- **Dashboard** with live speed, traffic chart, ping and every profile.
-  Switch profiles without Stop / Start. The page follows your LuCI theme.
+- **Dashboard** with live speed, ping, a site check and the share of each
+  Balance account. Switch profiles without Stop / Start. The page follows your
+  LuCI theme.
 - **Real ping**: each account logs in and opens the check URL through itself,
   so a dead or locked account shows failed. Unified delay measures ping without the handshake.
 - **Rules**: Tunnel, Direct or Block per site, IP, Indonesian IPs or port, in
   every mode. Rule-sets from a link or a file on the router (domain list,
-  hosts, adblock, Clash), Clash rules import and a site check. Blocked sites
+  hosts, adblock, Clash) and Clash rules import. Blocked sites
   get a 0.0.0.0 DNS answer, so ads never use the tunnel.
-- **Connections** tab: every connection with its device, site, account, rule
-  and speed, filtered per account with one click, one card per connection on
-  a phone.
+- **Zashboard** built in: every connection with its device, site, account,
+  rule and speed, account and mode switch, rules and log. Opens already
+  connected from LuCI.
 - **Profile selection**: Manual, Fallback (goes back to your chosen account
   once it works again), Auto (fastest) and **Balance**:
   several accounts at once, each on its own modem, so the speed of the modems
   adds up. Weight per account, UDP shared per flow, the account with the best
-  ping becomes the main one by itself, and every Xray account shares one Xray
+  ping becomes the main one by itself, and Xray accounts need no extra
   process.
 - **Change IP** for one or several modems: restart interface, AT command,
   ModemManager, HiLink / Orbit or an Android phone over ADB. Can keep trying
@@ -81,12 +82,11 @@ the [Releases](https://github.com/dudul19/luci-app-tomato-tunnel/releases/latest
 copy it to `/tmp` and install it:
 
 ```sh
-apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.apk   # OpenWrt 25.x and newer
-opkg install /tmp/luci-app-tomato-tunnel_1.8.0_aarch64_generic.ipk                # OpenWrt 23.05 and 24.10
+apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.apk   # OpenWrt 25.x and newer
+opkg install /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.ipk                # OpenWrt 23.05 and 24.10
 ```
 
-Then open LuCI › Services › Tomato Tunnel. Xray accounts need the Xray add-on:
-Settings › About & update › Install Xray. Architectures, requirements and the
+Then open LuCI › Services › Tomato Tunnel. Architectures, requirements and the
 full setup are in the [guide](docs/GUIDE.md#2-requirements).
 
 ## Performance
@@ -120,10 +120,8 @@ sent together (A/AAAA accounts use it so the carrier DNS is not flooded with
 ACK-only queries), an optional cap on the retransmission timeout, and a switch
 for early retransmit.
 
-The Xray add-on is built from Xray-core v26.11.9 (cloned into
-`third_party/xray-src/core`) with `third_party/xray-src/tomato.patch` (newer
-dependencies, `allowInsecure` kept) and a client-only main in
-`third_party/xray-src/ttxray`. Set `WITH_XRAY=0` to skip it.
+Zashboard is packed from the prebuilt files in `third_party/zashboard` and
+served by the daemon at `/ui`.
 
 ## Release
 
@@ -132,8 +130,6 @@ Tag the version as `vX.Y.Z`, create a release and upload all files from `dist/`:
 ```
 luci-app-tomato-tunnel_<version>_<arch>.apk
 luci-app-tomato-tunnel_<version>_<arch>.ipk
-tomato-tunnel-xray_<xray version>_<arch>.apk
-tomato-tunnel-xray_<xray version>_<arch>.ipk
 sha256sums.txt
 ```
 
@@ -147,15 +143,16 @@ offered on the Beta channel.
 |---|---|
 | `cmd/tomato-tunnel` | daemon and command line (`run`, `test`, `update`, `bot`) |
 | `internal/tunnel` | payload, TLS, SlowDNS, SSH, ZiVPN, Xray (with its payload injector) and session pool |
+| `internal/xnative` | built-in VLESS, VMess and Trojan client: TCP, WebSocket, HTTPUpgrade, gRPC, XHTTP, TLS |
 | `internal/slowdns` | DNS transport: queries, polling and every record type (A/AAAA, DNS64) |
 | `internal/proxy` | SOCKS5 with UDP over UDPGW, transparent redirect, DNS forwarder |
-| `internal/daemon` | reconnect, ping check, live profile switch, latency test, Balance and status |
+| `internal/daemon` | reconnect, ping check, live profile switch, latency test, Balance, status, site check and the API for Zashboard |
 | `internal/usage` | daily, per-account and per-device traffic statistics |
 | `internal/rules` | rules engine, rule-set download and parsing, Xray routing for rules |
 | `internal/changeip` | Change IP methods (interface, AT, ModemManager, HiLink, ADB), IP ranges |
 | `internal/bot` | Telegram bot: menus, alerts, daily report, pairing |
 | `root/` | OpenWrt files: init script, network script, LuCI page |
-| `third_party/` | kcp-go with ACK hold, Hysteria core for ZiVPN, hev-socks5-tunnel, Xray add-on sources |
+| `third_party/` | kcp-go with ACK hold, Hysteria core for ZiVPN, hev-socks5-tunnel, Zashboard |
 
 ## Credits
 
@@ -167,11 +164,12 @@ Thanks to:
 - [heiher](https://github.com/heiher/hev-socks5-tunnel) for hev-socks5-tunnel
 - [David Fifield](https://www.bamsoftware.com/software/dnstt/) for dnstt (SlowDNS)
 - [Hysteria](https://github.com/apernet/hysteria) (apernet, MIT) for the QUIC core behind ZiVPN, in `third_party/hysteria-core`
-- [Xray-core](https://github.com/XTLS/Xray-core) (XTLS, MPL-2.0) for the Xray add-on
+- [Xray-core](https://github.com/XTLS/Xray-core) (XTLS) for the VLESS, VMess and Trojan protocols
+- [Zashboard](https://github.com/Zephyruso/zashboard) (Zephyruso, MIT), included in `third_party/zashboard`
 - The Go team for golang.org/x/crypto/ssh
 - OpenWrt and ImmortalWrt
 - ePro Dev. Team, makers of HTTP Custom, for the payload modes
 
 ## License
 
-GPL-3.0. The Xray add-on package contains Xray-core, MPL-2.0.
+GPL-3.0. The package includes Zashboard, MIT.

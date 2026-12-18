@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +49,7 @@ func (d *Daemon) loadRules() {
 		d.log.Infof("rules", "Rules on: %d rules, %d list entries, otherwise %s", len(e.Rules()), n, e.Default())
 	}
 	d.rulesDirty.Store(true)
+	debug.FreeOSMemory()
 }
 
 func (d *Daemon) ruleEngine() *rules.Engine { return d.rset.Load() }

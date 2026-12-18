@@ -48,16 +48,19 @@ case "$1" in
 	version)
 		"$BIN" version
 		;;
-	xray-version)
-		if [ -x /usr/libexec/tomato-tunnel/xray ]; then
-			/usr/libexec/tomato-tunnel/xray version 2>/dev/null | head -n 1
-		else
-			echo ""
-		fi
+	zash-info)
+		v=""
+		[ -s /usr/share/tomato-tunnel/ui/VERSION ] && v=$(cat /usr/share/tomato-tunnel/ui/VERSION)
+		[ -z "$v" ] && [ -f /usr/share/tomato-tunnel/ui/index.html ] && v=installed
+		printf '{"installed":"%s","enabled":"%s","port":"%s","listen":"%s","secret":"%s"}\n' "$v" \
+			"$(uci -q get tomato-tunnel.main.api_enabled || echo 1)" "$(uci -q get tomato-tunnel.main.api_port || echo 9696)" \
+			"$(uci -q get tomato-tunnel.main.api_listen || echo 0.0.0.0)" "$(uci -q get tomato-tunnel.main.api_secret)"
 		;;
-	xray-system)
-		b=$(command -v xray 2>/dev/null)
-		case "$b" in ''|/usr/libexec/tomato-tunnel/*) echo "" ;; *) "$b" version 2>/dev/null | head -n 1 ;; esac
+	zash-secret)
+		s=$(head -c 12 /dev/urandom | hexdump -e '12/1 "%02x"')
+		uci set tomato-tunnel.main.api_secret="$s"
+		uci commit tomato-tunnel
+		echo "$s"
 		;;
 	switch)
 		case "$2" in ''|*[!A-Za-z0-9_]*) echo "bad profile"; exit 1 ;; esac
@@ -101,6 +104,19 @@ case "$1" in
 			sleep 1
 		done
 		cat "$RUN/conns.json" 2>/dev/null || echo '{"conns":[]}'
+		;;
+	sites)
+		touch "$RUN/sites.seen"
+		cat "$RUN/sites.json" 2>/dev/null || echo '{}'
+		;;
+	sites-check)
+		running || { echo '{}'; exit 0; }
+		touch "$RUN/sites.seen" "$RUN/sites.want"
+		for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+			[ -n "$(find "$RUN/sites.json" -newer "$RUN/sites.want" 2>/dev/null)" ] && break
+			sleep 1
+		done
+		cat "$RUN/sites.json" 2>/dev/null || echo '{}'
 		;;
 	latency-cached)
 		cat "$RUN/latency.json" 2>/dev/null || echo '{}'
@@ -272,21 +288,6 @@ case "$1" in
 	update-log)
 		cat "$RUN/update.log" 2>/dev/null
 		;;
-	xray-install|xray-remove)
-		lock update || { echo busy; exit 0; }
-		mkdir -p "$RUN"
-		echo "starting" > "$RUN/xray.log"
-		act=${1#xray-}
-		if command -v setsid >/dev/null 2>&1; then
-			( setsid "$BIN" xray "$act" >> "$RUN/xray.log" 2>&1 < /dev/null & ) >/dev/null 2>&1
-		else
-			( "$BIN" xray "$act" >> "$RUN/xray.log" 2>&1 < /dev/null & ) >/dev/null 2>&1
-		fi
-		echo started
-		;;
-	xray-log)
-		cat "$RUN/xray.log" 2>/dev/null
-		;;
 	update-cached)
 		cat "$RUN/update.json" 2>/dev/null || echo '{}'
 		;;
@@ -373,7 +374,7 @@ case "$1" in
 		fi
 		;;
 	*)
-		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|rules-state|rules-check <site>|ruleset-test <url>|ruleset-update|ruleset-prune|rules-reload|switch <id>|policy <p>|cancel-switch|latency|latency-cached|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|xray-version|xray-system|xray-install|xray-remove|xray-log|ifaces|wanlist|banner-set|banner-clear|list-save <name>|bot-status|bot-pair|bot-restart|bot-test" >&2
+		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|rules-state|rules-check <site>|ruleset-test <url>|ruleset-update|ruleset-prune|rules-reload|switch <id>|policy <p>|cancel-switch|latency|latency-cached|sites|sites-check|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|zash-info|zash-secret|ifaces|wanlist|banner-set|banner-clear|list-save <name>|bot-status|bot-pair|bot-restart|bot-test" >&2
 		exit 2
 		;;
 esac
