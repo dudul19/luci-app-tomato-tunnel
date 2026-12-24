@@ -57,8 +57,8 @@ opkg print-architecture  # OpenWrt 23.05 dan 24.10
 2. Pasang:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.1_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.9.1_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Buka **Services › Tomato Tunnel**.

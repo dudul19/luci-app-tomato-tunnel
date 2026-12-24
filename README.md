@@ -48,12 +48,16 @@ Dashboard (v1.9.0) on ImmortalWrt with the router's own LuCI theme, two Xray acc
   LuCI theme.
 - **Real ping**: each account logs in and opens the check URL through itself,
   so a dead or locked account shows failed. Unified delay measures ping without the handshake.
-- **Rules**: Tunnel, Direct or Block per site, IP, Indonesian IPs or port, in
-  every mode. Rule-sets from a link or a file on the router (domain list,
-  hosts, adblock, Clash) and Clash rules import. Blocked sites
-  get a 0.0.0.0 DNS answer, so ads never use the tunnel.
+- **Rules**: Tunnel, Direct, Block or a proxy group per site, IP, Indonesian
+  IPs or port, in every mode. Rule-sets from a link or a file on the router
+  (domain list, hosts, adblock, Clash), Clash rules import and ready lists in
+  [rules-tomato-tunnel](https://github.com/dudul19/rules-tomato-tunnel).
+  Blocked sites get a 0.0.0.0 DNS answer, so ads never use the tunnel.
+- **Proxy groups**: Select, Fastest or Fallback, holding accounts, Tunnel,
+  Direct or other groups, so Bank, Streaming and Games can each use their own
+  account at the same time. Routing Rule, Global or Direct.
 - **Zashboard** built in: every connection with its device, site, account,
-  rule and speed, account and mode switch, rules and log. Opens already
+  rule and speed, account, mode and group switch, rules and log. Opens already
   connected from LuCI.
 - **Profile selection**: Manual, Fallback (goes back to your chosen account
   once it works again), Auto (fastest) and **Balance**:
@@ -63,7 +67,8 @@ Dashboard (v1.9.0) on ImmortalWrt with the router's own LuCI theme, two Xray acc
   process.
 - **Change IP** for one or several modems: restart interface, AT command,
   ModemManager, HiLink / Orbit or an Android phone over ADB. Can keep trying
-  until the IP is in your ranges (`10.0-10.19`, CIDR or prefix).
+  until the IP is in your ranges (`10.0-10.19`, CIDR or prefix), and change
+  it every so many minutes.
 - **Usage** per day, account and device, with a quota warning. Account
   expiry reminders.
 - **Schedule**: use another account or mode until a set time, or keep the
@@ -82,8 +87,8 @@ the [Releases](https://github.com/dudul19/luci-app-tomato-tunnel/releases/latest
 copy it to `/tmp` and install it:
 
 ```sh
-apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.apk   # OpenWrt 25.x and newer
-opkg install /tmp/luci-app-tomato-tunnel_1.9.0_aarch64_generic.ipk                # OpenWrt 23.05 and 24.10
+apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.1_aarch64_generic.apk   # OpenWrt 25.x and newer
+opkg install /tmp/luci-app-tomato-tunnel_1.9.1_aarch64_generic.ipk                # OpenWrt 23.05 and 24.10
 ```
 
 Then open LuCI › Services › Tomato Tunnel. Architectures, requirements and the
@@ -146,7 +151,7 @@ offered on the Beta channel.
 | `internal/xnative` | built-in VLESS, VMess and Trojan client: TCP, WebSocket, HTTPUpgrade, gRPC, XHTTP, TLS |
 | `internal/slowdns` | DNS transport: queries, polling and every record type (A/AAAA, DNS64) |
 | `internal/proxy` | SOCKS5 with UDP over UDPGW, transparent redirect, DNS forwarder |
-| `internal/daemon` | reconnect, ping check, live profile switch, latency test, Balance, status, site check and the API for Zashboard |
+| `internal/daemon` | reconnect, ping check, live profile switch, latency test, Balance, proxy groups, status, site check and the API for Zashboard |
 | `internal/usage` | daily, per-account and per-device traffic statistics |
 | `internal/rules` | rules engine, rule-set download and parsing, Xray routing for rules |
 | `internal/changeip` | Change IP methods (interface, AT, ModemManager, HiLink, ADB), IP ranges |
