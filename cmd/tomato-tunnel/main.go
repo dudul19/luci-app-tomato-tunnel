@@ -48,10 +48,6 @@ usage:
 	os.Exit(2)
 }
 
-// selfGID is the group every tomato-tunnel process runs with. net.sh sends
-// the router's own traffic through the tunnel except sockets of this group,
-// so the tunnel's connections to the server, the bot and account tests stay
-// direct (same idea as OpenClash, whose core runs as nogroup).
 const selfGID = 65534
 
 func main() {
@@ -129,6 +125,8 @@ func main() {
 		os.Exit(rulesState())
 	case "ruleset-prune":
 		os.Exit(rulesetPrune())
+	case "group-set":
+		os.Exit(groupSet(os.Args[2:]))
 	case "changeip-detect":
 		out := map[string]any{"at": changeip.DetectAT()}
 		if m, err := changeip.MMModems(); err == nil {

@@ -18,15 +18,10 @@ TUN=${TUN:-tt0}
 [ -n "$LAN" ] || LAN=$(uci -q get tomato-tunnel.main.lan_iface)
 LAN=${LAN:-br-lan}
 
-# One net.sh at a time. The daemon, the init script (stop, boot) and the
-# package scripts can all call "down"; run back to back they are harmless,
-# run on top of each other they raced on the dnsmasq backup. The wait is
-# bounded so a stuck holder can never block the caller for good.
 if command -v flock >/dev/null 2>&1; then
 	mkdir -p /var/lock
 	exec 8>/var/lock/tomato-tunnel-net.lock
 	i=0
-	# BusyBox flock has no -w: poll flock -n, at most 60 s.
 	while ! flock -n 8; do
 		[ $i -lt 60 ] || { echo "net.sh: lock busy for 60 s, going ahead" >&2; break; }
 		sleep 1
@@ -146,12 +141,6 @@ NFT
 	log "Indonesian IPs go direct ($(wc -l < "$IDLIST") ranges)"
 }
 
-# Router-self traffic (speedtest, opkg, curl run on the router) goes through
-# the tunnel too, like OpenClash "Router-Self Proxy". Every tomato-tunnel
-# process runs with gid $SELFGID (main.go), so the tunnel's own connections to
-# the server, the bot and account tests stay direct. DNS and NTP stay as they
-# were so the router can always resolve and keep its clock; ping stays
-# direct too (the TUN engine does not carry ICMP).
 self_up() {
 	have_nft && nft delete table inet tomato_tunnel_self 2>/dev/null
 	[ "$ROUTER_SELF" = 1 ] || return 0
@@ -301,8 +290,6 @@ dns_down() {
 	case "$cur" in
 		*" 127.0.0.1#"*) ;;
 		*)
-			# Our redirect is no longer there: someone changed the DNS
-			# settings while the tunnel ran. Keep their settings.
 			log "dnsmasq settings were changed meanwhile, left as they are"
 			return 0
 			;;

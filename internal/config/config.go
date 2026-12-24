@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +56,8 @@ type Main struct {
 	BlockAds      bool
 	DirectDomains []string
 	RulesOn       bool
+	Routing       string
+	GlobalUse     string
 	RulesDefault  string
 	RulesBlockDNS bool
 	Rules         []string
@@ -94,7 +97,7 @@ type ChangeIP struct {
 	Wait       int
 	AfterFails bool
 	AfterN     int
-	EveryH     int
+	EveryM     int
 	Button     bool
 	Prefix     []string
 	MaxTries   int
@@ -187,6 +190,49 @@ type Config struct {
 	Main      Main
 	Profiles  []Profile
 	Schedules []Schedule
+	Groups    []Group
+}
+
+type Group struct {
+	ID       string
+	Name     string
+	Type     string
+	Members  []string
+	Now      string
+	Fail     string
+	Interval int
+}
+
+const (
+	MemberTunnel = "@tunnel"
+	MemberDirect = "@direct"
+	MemberGroup  = "g:"
+	MaxGroups    = 8
+	GlobalGroup  = "GLOBAL"
+	RouteRule    = "rule"
+	RouteGlobal  = "global"
+	RouteDirect  = "direct"
+)
+
+func GroupNameOK(n string) bool {
+	n = strings.TrimSpace(n)
+	if n == "" || len(n) > 40 || strings.ContainsAny(n, ",\"\n\r") {
+		return false
+	}
+	switch strings.ToLower(n) {
+	case "tunnel", "proxy", "direct", "block", "reject", "reject-drop", "match", "global", "tomato", "mode":
+		return false
+	}
+	return true
+}
+
+func (c *Config) Group(name string) (Group, bool) {
+	for _, g := range c.Groups {
+		if g.Name == name {
+			return g, true
+		}
+	}
+	return Group{}, false
 }
 
 type Schedule struct {
@@ -249,10 +295,6 @@ func (c *Config) aliasAnonymous(path string) {
 	}
 }
 
-// anonIDs lists the uci names (cfg0a1b2c style) of the profile sections. The
-// result only changes when the file does, so it is cached by size and mtime:
-// the daemon loads the config every few seconds and used to start a "uci"
-// process each time.
 var anonCache struct {
 	sync.Mutex
 	key string
@@ -314,6 +356,19 @@ func FromSections(ss []*uci.Section) (*Config, error) {
 		case "schedule":
 			c.Schedules = append(c.Schedules, Schedule{ID: s.Name, Time: strings.TrimSpace(s.Get("time", "")), Days: s.Get("days", "daily"),
 				Action: s.Get("action", "account"), Value: s.Get("value", ""), End: strings.TrimSpace(s.Get("end", "")), Enabled: s.Get("enabled", "1") != "0"})
+		case "group":
+			g := Group{ID: s.Name, Name: strings.TrimSpace(s.Get("name", "")), Type: oneOf(s.Get("type", "select"), "select", "select", "fastest", "fallback"),
+				Now: strings.TrimSpace(s.Get("now", "")), Fail: oneOf(s.Get("fail", "tunnel"), "tunnel", "tunnel", "block"), Interval: n(s, "interval", 300, 60, 3600)}
+			for _, m := range s.Lists["member"] {
+				if m = strings.TrimSpace(m); m != "" && !slices.Contains(g.Members, m) {
+					g.Members = append(g.Members, m)
+				}
+			}
+			if GroupNameOK(g.Name) && len(c.Groups) < MaxGroups {
+				if _, dup := c.Group(g.Name); !dup {
+					c.Groups = append(c.Groups, g)
+				}
+			}
 		case "ruleset":
 			if s.Name != "" && validID.MatchString(s.Name) {
 				c.Main.RuleSets = append(c.Main.RuleSets, RuleSet{ID: s.Name, Name: s.Get("name", s.Name), URL: strings.TrimSpace(s.Get("url", ""))})
@@ -333,6 +388,9 @@ func FromSections(ss []*uci.Section) (*Config, error) {
 		c.Main.Modems = append(c.Main.Modems, c.Main.IP)
 	}
 	c.Main.Modems = append(c.Main.Modems, extra...)
+	if u := c.Main.GlobalUse; c.Main.Routing == RouteGlobal && u != MemberTunnel && u != MemberDirect {
+		c.Groups = append(c.Groups, Group{ID: GlobalGroup, Name: GlobalGroup, Type: "select", Members: []string{u}, Now: u, Fail: "tunnel", Interval: 300})
+	}
 	return c, nil
 }
 
@@ -427,8 +485,22 @@ func readMain(m *Main, s *uci.Section) {
 			m.DirectDomains = append(m.DirectDomains, v)
 		}
 	}
-	m.RulesOn = b(s, "rules", false)
-	m.RulesDefault = oneOf(s.Get("rules_default", "tunnel"), "tunnel", "tunnel", "direct", "block")
+	m.Routing = oneOf(s.Get("routing", ""), "", RouteRule, RouteGlobal, RouteDirect)
+	if m.Routing == "" {
+		m.Routing = RouteGlobal
+		if b(s, "rules", false) {
+			m.Routing = RouteRule
+		}
+	}
+	m.RulesOn = m.Routing != RouteDirect
+	m.GlobalUse = strings.TrimSpace(s.Get("global_use", MemberTunnel))
+	if m.GlobalUse == "" {
+		m.GlobalUse = MemberTunnel
+	}
+	m.RulesDefault = strings.TrimSpace(s.Get("rules_default", "tunnel"))
+	if m.RulesDefault == "" {
+		m.RulesDefault = "tunnel"
+	}
 	m.RulesBlockDNS = s.Get("rules_block", "dns") != "conn"
 	m.RulesetEvery = n(s, "ruleset_every", 24, 0, 24*30)
 	for _, v := range s.Lists["rule"] {
@@ -474,7 +546,10 @@ func readModem(ip *ChangeIP, s *uci.Section) {
 		ip.Iface = ""
 	}
 	ip.Wait = n(s, "ip_wait", ip.Wait, 1, 120)
-	ip.EveryH = n(s, "ip_every_h", ip.EveryH, 0, 168)
+	if h := n(s, "ip_every_h", -1, 0, 168); h >= 0 {
+		ip.EveryM = h * 60
+	}
+	ip.EveryM = n(s, "ip_every_m", ip.EveryM, 0, 10080)
 	ip.MaxTries = n(s, "ip_max_tries", ip.MaxTries, 1, 20)
 	ip.Prefix = nil
 	pre := reDash.ReplaceAllString(s.Get("ip_prefix", ""), "-")

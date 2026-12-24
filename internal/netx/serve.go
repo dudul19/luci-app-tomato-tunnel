@@ -6,10 +6,6 @@ import (
 	"time"
 )
 
-// Serve accepts until the listener is closed. A temporary error (most often
-// "too many open files" under load) used to end the loop for good, leaving a
-// tunnel that looks connected but takes no new connections; now it backs off
-// briefly and keeps going.
 func Serve(ln net.Listener, handle func(net.Conn)) {
 	var wait time.Duration
 	for {

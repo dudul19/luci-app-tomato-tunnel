@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Bahasa Indonesia**
 
-Semua fitur sampai **versi 1.9.0**. Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
+Panduan untuk versi terbaru; isi tiap versi ada di [Riwayat versi](#20-riwayat-versi). Nama menu ditulis dalam bahasa Inggris seperti di LuCI.
 
 ## Daftar isi
 
@@ -167,7 +167,7 @@ Pindah akun dan mode ada di [tab Accounts](#6-tab-accounts) atau di Zashboard.
 Traffic, koneksi, rule, dan log secara live, sudah bawaan. Menggantikan tab Connections di 1.8.x.
 
 - Buka lewat tombol **Zashboard** di Dashboard. Langsung tersambung, tanpa layar setup.
-- **Proxies**: pindah akun dan mode. **Connections**: perangkat, situs, akun, rule, speed; tutup satu atau semua. **Rules**: rule yang dipakai. **Logs**: log tunnel.
+- **Proxies**: pindah akun, mode, dan pilihan grup. **Connections**: perangkat, situs, akun, rule, speed; tutup satu atau semua. **Rules**: rule yang dipakai. **Logs**: log tunnel.
 - **Settings › Zashboard**: **Clash API** nyala/mati (mati = tanpa RAM tambahan), **Listen on** LAN atau router saja, **Port** (bawaan `9696`), **Secret** (dibuat saat start pertama).
 - WAN tetap ditutup firewall. Tombol yang tidak berlaku untuk Tomato Tunnel (upgrade core, TUN, port, update GEO…) disembunyikan.
 
@@ -229,7 +229,7 @@ Setiap modem butuh interface sendiri (**Network › Interfaces**) dengan **Use d
 - **Wait in between**: lama modem dimatikan, minimal 1 detik. Tidak dipakai untuk HiLink.
 - **Max tries**: batas percobaan (1–20).
 - **After failed connects**: ganti IP otomatis setelah beberapa kali gagal tersambung.
-- **Every (hours)**: ganti terjadwal, `0` = mati.
+- **Every (minutes)**: ganti terjadwal tiap sekian menit (maks 10080 = 7 hari), `0` = mati. Jalan selama tunnel nyala; waktu berikutnya tampil di daftar modem. Setelan jam lama otomatis dihitung ke menit.
 - **Keep trying until the IP is in**: rentang IP yang dicari. Kosong = IP apa saja.
 
 Contoh di tab **Log**:
@@ -316,7 +316,7 @@ Traffic per hari, bulan, akun, dan perangkat (perangkat butuh TUN). **Period sta
 
 Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 
-- **Use account** / **Set mode**: pindah di jam itu, kembali saat **until** (kosong = tetap).
+- **Use account** / **Set mode** / **Set routing**: pindah di jam itu, kembali saat **until** (kosong = tetap).
 - **Tunnel on/off**: **Off** = mati di rentang itu, **On only** = nyala hanya di rentang itu.
 - Boleh lewat tengah malam. Pakai jam router.
 
@@ -362,9 +362,25 @@ Setiap baris: **jam**, **hari**, **aksi**, nilai, **until**.
 
 | Pengaturan | Fungsi |
 |---|---|
-| Use rules | Mati: semua lewat tunnel |
-| When nothing matches | Tujuan kalau tidak ada rule yang cocok: **Tunnel** (default), Direct, atau Block |
+| Routing | **Rule**: pakai rule list dan grup. **Global**: semua ke satu tujuan (Global uses: Tunnel, grup, satu akun, atau Direct); rule dengan aksi **Block** (dari daftar mana pun, termasuk buatan sendiri) tetap memblokir, rule lain diabaikan. Tanpa rule Block, semua lewat Global uses. **Direct**: semua lewat modem tanpa tunnel, tidak ada yang diblokir, tunnel tetap tersambung. Bisa juga diganti di Zashboard (Rule / Global / Direct) dan lewat Schedule |
+| When nothing matches | Hanya untuk Rule. Tujuan kalau tidak ada rule yang cocok: **Tunnel** (default), Direct, Block, atau salah satu grup |
 | Blocked sites | **Answer DNS with 0.0.0.0** (disarankan): diblokir sejak DNS, tidak memakai tunnel. Butuh DNS through the tunnel dan Manage dnsmasq. **Drop the connection only**: hanya koneksinya yang diputus |
+
+### Groups
+
+Grup membuat sebagian situs memakai akun lain, misalnya bank lewat akun A dan streaming lewat akun B, bersamaan, tanpa mode Balance. Rule diarahkan ke nama grup.
+
+| Type | Akun yang dipakai |
+|---|---|
+| Select | Dipilih sendiri di tabel Groups atau di Zashboard › Proxies |
+| Fastest | Ping terendah, dicek tiap 5 menit selama grup dipakai |
+| Fallback | Yang pertama tersambung, dari atas ke bawah |
+
+- Isi grup: akun, **Tunnel** (akun di Dashboard, atau Balance), **Direct**, atau grup lain.
+- Akun baru disambungkan saat ada situs yang memakainya, dan diputus setelah 5 menit tidak dipakai. Akun yang sudah tersambung sebagai akun Dashboard atau Balance dipakai bersama.
+- Paling banyak 3 akun SSH / ZiVPN tersambung sekaligus untuk grup. Akun Xray tidak dihitung.
+- **When none works**: kalau semua isi grup gagal, pakai Tunnel atau Block.
+- Maksimal 8 grup. Mengganti nama grup ikut mengganti rule yang memakainya; menghapus grup memindahkan rule-nya ke Tunnel.
 
 ### Rule list
 
@@ -380,9 +396,9 @@ Dicek dari atas; rule pertama yang cocok yang dipakai. Urutan diubah dengan tomb
 | DST-PORT | Satu port atau rentang | `5000-5100` |
 | RULE-SET | Daftar dari Rule-sets | `Ads` |
 
-- **Action**: Tunnel, Direct, atau Block.
+- **Action**: Tunnel, Direct, Block, atau nama grup.
 - **Add rule** menerima beberapa nilai sekaligus, satu per baris.
-- **Import Clash rules…**: tempel bagian `rules:` dari config Clash, atau tekan **Choose file…** untuk membacanya dari file config (hanya `rules:` yang diambil, password akun tidak ikut). Tiap grup dipetakan ke Tunnel, Direct, atau Block; `MATCH` menjadi When nothing matches. Rule yang tidak didukung dilewati dan ditampilkan. RULE-SET harus ditambahkan dulu di Rule-sets.
+- **Import Clash rules…**: tempel bagian `rules:` dari config Clash, atau tekan **Choose file…** untuk membacanya dari file config (hanya `rules:` yang diambil, password akun tidak ikut). Tiap grup bisa tetap jadi grup (**Keep as group**, isinya Tunnel dulu, akun dicentang sendiri di Groups) atau dipetakan ke Tunnel, Direct, atau Block; `MATCH` menjadi When nothing matches. Rule yang tidak didukung dilewati dan ditampilkan. RULE-SET harus ditambahkan dulu di Rule-sets.
 
 ### Rule-sets
 
@@ -399,16 +415,16 @@ Daftar domain atau IP dari link (`https://…`) atau file di router.
 
 ### Contoh: blokir iklan
 
-1. **Add rule-set**: Name `Ads`, Link `https://big.oisd.nl/domainswild2`.
-2. **Add rule**: Type RULE-SET, `Ads`, Action **Block**.
-3. **Use rules** nyala, **Blocked sites** = Answer DNS with 0.0.0.0, lalu **Save & Apply**.
+1. **Add rule-set**: Name `Block`, Link `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/block.yaml`.
+2. **Add rule**: Type RULE-SET, `Block`, Action **Block**.
+3. **Routing** = Rule, **Blocked sites** = Answer DNS with 0.0.0.0, lalu **Save & Apply**.
 
-Pilihan daftar. Kalau masih ada iklan yang lolos dari oisd big, pakai daftar pertama:
+Pilihan daftar:
 
 | Daftar | Link | Entri | RAM |
 |---|---|---|---|
-| oisd big + tambahan | `https://raw.githubusercontent.com/dudul19/config-openclash/main/rule_provider/adblock.yaml` | ~224 ribu | ~19 MB |
-| oisd big (disarankan) | `https://big.oisd.nl/domainswild2` | ~214 ribu | ~18 MB |
+| rules-tomato-tunnel Block: oisd big + iklan dan tracker tambahan (disarankan) | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/block.yaml` | ~225 ribu | ~5 MB |
+| oisd big | `https://big.oisd.nl/domainswild2` | ~214 ribu | ~18 MB |
 | oisd small (router RAM kecil) | `https://small.oisd.nl/domainswild2` | ~64 ribu | ~6 MB |
 | oisd nsfw (situs dewasa) | `https://nsfw.oisd.nl/domainswild2` | ~445 ribu | ~38 MB |
 | oisd nsfw small | `https://nsfw-small.oisd.nl/domainswild2` | ~16 ribu | ~2 MB |
@@ -416,6 +432,42 @@ Pilihan daftar. Kalau masih ada iklan yang lolos dari oisd big, pakai daftar per
 Daftar oisd dari [oisd.nl](https://oisd.nl) (GPL-3.0), diperbarui setiap hari.
 
 Iklan dari domain yang sama dengan kontennya (misalnya iklan YouTube) tidak bisa diblokir lewat DNS.
+
+### Contoh: daftar siap pakai (rules-tomato-tunnel)
+
+[rules-tomato-tunnel](https://github.com/dudul19/rules-tomato-tunnel) berisi daftar yang siap dipakai di Tomato Tunnel (format Clash YAML).
+
+| Name | Isi | Entri | Link |
+|---|---|---|---|
+| Direct | Alamat LAN dan lokal | 14 | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/direct.yaml` |
+| Bank | Bank, e-wallet, paylater, investasi, layanan lokal | ~230 | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/bank.yaml` |
+| Block | Iklan dan tracker (oisd big + tambahan) | ~225 ribu | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/block.yaml` |
+| Streaming | YouTube, Netflix, TikTok, Spotify, live dan video | ~400 | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/streaming.yaml` |
+| Games | Game online | ~1.600 | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/games.yaml` |
+
+Situs lain lewat tunnel, jadi tidak perlu daftar.
+
+1. **Rule-sets › Add rule-set**: tambahkan kelima daftar di atas, Name harus sama persis dengan tabel.
+2. **Import Clash rules…**: tempel rule ini, lalu pilih **Keep as group** untuk Bank, Streaming, dan Games:
+
+   ```
+   rules:
+     - RULE-SET,Direct,DIRECT
+     - RULE-SET,Bank,Bank
+     - RULE-SET,Block,REJECT
+     - RULE-SET,Streaming,Streaming
+     - RULE-SET,Games,Games
+     - MATCH,Tunnel
+   ```
+
+   DIRECT menjadi Direct, REJECT menjadi Block, Tunnel tetap Tunnel.
+3. **Groups**:
+   - Tambah **Best Ping**: type Fastest, isi akun-akunmu. Selalu memakai akun dengan ping terendah.
+   - Edit Bank, Streaming, Games: type Select, isi Tunnel, Best Ping, akun-akunmu, dan Direct, supaya bisa dipindah di Zashboard.
+   - Saran pilihan: Bank = Tunnel (Direct kalau aplikasi bank menolak VPN), Streaming = akun untuk video, Games = Best Ping.
+4. **Routing** = Rule, **Blocked sites** = Answer DNS with 0.0.0.0, lalu **Save & Apply**.
+
+Urutan rule penting: Direct paling atas supaya router dan LAN tidak lewat tunnel, Bank sebelum Block supaya situs bank tidak ikut terblokir.
 
 ### Contoh: bank dan situs lokal langsung
 
@@ -486,7 +538,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN, rules mati, Speedtest by Ookla d
 - Jalurnya mentok di sekitar 94 Mbps; core router masih tersisa.
 - Akun SSH dan ZiVPN hanya menambah beberapa MB. Tailscale ~35–50 MB.
 - Di S905X dan sejenisnya, Balance 80–100 Mbps bisa memakai 1,5–2 core.
-- Rule-set: daftar iklan 224 ribu entri menambah sekitar 18 MB. Tidak dimuat saat Use rules mati.
+- Rule-set: daftar iklan 224 ribu entri menambah sekitar 18 MB. Tidak dimuat saat Routing = Direct.
 
 ## 19. Masalah umum
 
@@ -537,6 +589,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN, rules mati, Speedtest by Ookla d
 | 1.8.1 | Rules (Tunnel, Direct, Block per situs, rule-set dari link atau file, import Clash), kolom Rule di Connections, Change IP HiLink lewat pindai jaringan, SlowDNS UDP sockets bawaan 1 |
 | 1.8.2 | Unduhan rule-set lewat tunnel, Upload file untuk rule-set, import Clash dari file |
 | 1.9.0 | Xray bawaan (tanpa add-on, RAM sekitar 100 MB lebih hemat), Zashboard bawaan (menggantikan tab Connections), Site check di Dashboard, rule-set cuma butuh sepertiga RAM, update lebih aman, banner Happy New Year |
+| 1.9.1 | Proxy group (Select, Fastest, Fallback, grup bertingkat), routing Rule / Global / Direct, kartu grup dan ping DIRECT di Zashboard, Change IP terjadwal per menit, akun grup lebih cepat tersambung lagi setelah Change IP, banner Happy New Year baru |
 
 ---
 

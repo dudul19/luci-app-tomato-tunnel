@@ -63,6 +63,7 @@ stage() {
 	cp -a root/. "$ROOT/"
 	install -Dm755 "$WORK/bin-$key" "$ROOT/usr/bin/tomato-tunnel"
 	install -Dm755 "$HEVDIR/hev-socks5-tunnel-$hev" "$ROOT/usr/libexec/tomato-tunnel/hev-socks5-tunnel"
+	cat "$ROOT/www/luci-static/resources/tomato-tunnel/app.js" "$ROOT/www/luci-static/resources/tomato-tunnel/tt.css" | sha256sum | cut -c1-12 > "$ROOT/usr/share/tomato-tunnel/ui.ver"
 	mkdir -p "$ROOT/usr/share/tomato-tunnel/ui"
 	cp -a "$ZD/." "$ROOT/usr/share/tomato-tunnel/ui/"
 	find "$ROOT" -type d -exec chmod 755 {} +

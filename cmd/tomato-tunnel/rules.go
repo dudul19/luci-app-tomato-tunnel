@@ -45,11 +45,23 @@ func rulesCheck(args []string) int {
 		name = h
 		fmt.Sscan(p, &port)
 	}
-	cfg := daemon.RulesConfig(c.Main)
+	cfg := daemon.RulesConfig(c)
 	e := rules.New(cfg)
 	out := map[string]any{"site": in, "on": e.On()}
 	act, i := e.Match(rules.Query{Name: name, IP: ip, Port: port})
 	out["action"], out["rule"], out["index"] = act.String(), e.Label(i), i
+	if act == rules.Group {
+		out["action"] = e.Target(i)
+	}
+	out["routing"] = c.Main.Routing
+	switch c.Main.Routing {
+	case config.RouteDirect:
+		out["action"], out["rule"], out["index"] = "Direct", "Direct mode", -1
+	case config.RouteGlobal:
+		if act != rules.Block {
+			out["action"], out["rule"], out["index"] = c.Main.GlobalUse, "Global", -1
+		}
+	}
 	var also []string
 	for _, j := range e.Explain(name, ip, port) {
 		if j != i {
@@ -144,6 +156,45 @@ func rulesState() int {
 			sets[s.ID] = rules.ReadMeta(daemon.RulesDir, s.ID)
 		}
 	}
-	printJSON(map[string]any{"on": false, "sets": sets})
+	printJSON(map[string]any{"on": false, "sets": sets, "groups_now": groupsNow()})
+	return 0
+}
+
+func groupsNow() map[string]string {
+	m := map[string]string{}
+	if b, err := os.ReadFile(daemon.GroupsNowFile); err == nil {
+		json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+func groupSet(args []string) int {
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: group-set <group> <member>")
+		return 1
+	}
+	c, err := config.Load(config.DefaultPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	g, ok := c.Group(args[0])
+	if !ok {
+		fmt.Fprintln(os.Stderr, "group not found")
+		return 1
+	}
+	found := false
+	for _, m := range g.Members {
+		found = found || m == args[1]
+	}
+	if !found {
+		fmt.Fprintln(os.Stderr, "not a member of this group")
+		return 1
+	}
+	if err := daemon.SaveGroupNow(g.Name, args[1]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println("ok")
 	return 0
 }

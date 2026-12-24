@@ -214,8 +214,6 @@ func xrayOverDNS(pr config.Profile, fwd int) config.Profile {
 	return pr
 }
 
-func (p *Pool) XrayPort() int { return 0 }
-
 func (p *Pool) xrayClient() *xrayConn {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -230,7 +228,7 @@ func (p *Pool) dialXray(addr string) (net.Conn, error) {
 
 func (p *Pool) dialXrayCtx(ctx context.Context, addr string, watch bool) (net.Conn, error) {
 	x := p.xrayClient()
-	if x == nil {
+	if x == nil || !p.Alive() {
 		return nil, ErrNoSession
 	}
 	c, err := x.c.DialTCP(ctx, addr)
@@ -265,7 +263,7 @@ func (p *Pool) xrayVerify(x *xrayConn) {
 				return
 			}
 		}
-		if p.ctx.Err() != nil {
+		if p.ctx.Err() != nil || !p.Alive() {
 			return
 		}
 		p.Log.Warnf("xray", "Server stopped answering: %v", err)

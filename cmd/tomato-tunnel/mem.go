@@ -8,12 +8,6 @@ import (
 	"strings"
 )
 
-// tuneMemory keeps the Go heap small on routers. Go's default (GOGC=100)
-// lets the heap grow to twice what is live, which is wasteful on a 128 or
-// 256 MB box shared with dnsmasq, LuCI and the firewall. A soft limit of a
-// third of the RAM (at least 48 MB) makes the collector work harder before
-// the kernel OOM killer would step in. GOGC / GOMEMLIMIT in the environment
-// still win, and child processes (Xray, the TUN helper) are not affected.
 func tuneMemory() {
 	if os.Getenv("GOGC") != "" || os.Getenv("GOMEMLIMIT") != "" {
 		return

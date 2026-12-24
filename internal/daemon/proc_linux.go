@@ -9,9 +9,6 @@ func hevProcAttr() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 }
 
-// dieWithParent asks the kernel for SIGTERM when the procd wrapper
-// (/usr/libexec/tomato-tunnel/run) goes away, so a killed wrapper can never
-// leave an orphan daemon behind. Only done when that wrapper started us.
 func dieWithParent() {
 	if os.Getenv("TT_WRAPPED") != "1" {
 		return

@@ -72,8 +72,6 @@ func (d *DNS) Start() error {
 			select {
 			case sem <- struct{}{}:
 			default:
-				// Too many queries in flight: drop this one, the client
-				// retries. Keeps a query flood from piling up goroutines.
 				continue
 			}
 			go func() {
@@ -207,9 +205,6 @@ func (d *DNS) askKept(q []byte) ([]byte, error) {
 		}
 		return ans, nil
 	case <-time.After(5 * time.Second):
-		// One lost answer (common on slow links such as SlowDNS) no longer
-		// tears down the connection and every query waiting on it; only a
-		// run of misses means the connection itself is stuck.
 		dc.mu.Lock()
 		delete(dc.pending, id)
 		dc.misses++

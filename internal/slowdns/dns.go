@@ -57,8 +57,6 @@ func NewDNSPacketConn(transport net.PacketConn, addr net.Addr, domain dns.Name, 
 	return NewDNSPacketConnPolls(transport, addr, domain, qtype, edns, 0)
 }
 
-// NewDNSPacketConnPolls is NewDNSPacketConn with extra polls per data answer
-// (see setExtraPolls).
 func NewDNSPacketConnPolls(transport net.PacketConn, addr net.Addr, domain dns.Name, qtype uint16, edns, extraPolls int) *DNSPacketConn {
 	if qtype == 0 {
 		qtype = dns.RRTypeTXT
@@ -441,12 +439,6 @@ func newBoostFlight() *flight {
 	return &flight{cap: boostStart, min: boostMin, max: boostMax, ssthresh: boostMax, wake: make(chan struct{}, 1)}
 }
 
-// setExtraPolls makes every answer that carries data trigger n more polls,
-// so more queries stay in flight (like the HTTP Custom client). The number in
-// flight starts at 64, grows while answers come back and shrinks when queries
-// go unanswered. A/AAAA sessions get the extra polls without that limit: their
-// answers come back slowly and many go missing on carrier DNS, so the limit
-// only starved them. n = 0 keeps the standard dnstt behaviour.
 func (c *DNSPacketConn) setExtraPolls(n int) {
 	if n <= 0 {
 		return
@@ -463,8 +455,6 @@ func (c *DNSPacketConn) setExtraPolls(n int) {
 	c.done = make(chan struct{})
 }
 
-// inQueueSize: with extra polls the answers arrive in bursts larger than the
-// 128-packet turbotunnel receive queue, which drops the excess silently.
 const inQueueSize = 2048
 
 type inPacket struct {
@@ -524,11 +514,6 @@ func (f *flight) expire(now time.Time) {
 	f.win, f.winOK, f.winLo = now, 0, 0
 }
 
-// lossCut: the in-flight limit only shrinks when more than this share of the
-// queries in a window went unanswered. Public resolvers drop a few percent of
-// queries all the time; cutting on every single loss walked the limit down to
-// the minimum after a minute or two and kept it there.
-// regrowAfter: after this long without a cut the limit may grow quickly again.
 const (
 	lossCut     = 0.05
 	regrowAfter = 10 * time.Second

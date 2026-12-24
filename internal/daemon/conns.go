@@ -84,9 +84,6 @@ func (t *flowTable) learnName(name string, ips []net.IP, ttl uint32) {
 	if t.names == nil {
 		t.names = map[string]nameEntry{}
 	}
-	// Keep the IP→name table bounded without scanning it on every answer:
-	// prune at most once a minute, and if every entry is still fresh, drop
-	// half of them (map order is random) rather than grow without end.
 	if len(t.names) > maxNames && time.Since(t.pruned) > time.Minute {
 		now := time.Now()
 		t.pruned = now

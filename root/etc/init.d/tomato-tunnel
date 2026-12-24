@@ -23,12 +23,7 @@ boot() {
 
 start_service() {
 	procd_open_instance
-	# The wrapper runs net.sh down whenever the daemon exits, crash included.
 	procd_set_param command /usr/libexec/tomato-tunnel/run
-	# Respawn a crashed tunnel, but give up after 5 quick failures in a row
-	# (a run shorter than 300 s counts as a failure) instead of restarting
-	# every few seconds forever. The daemon cleans up leftovers itself when
-	# it starts, so start_service does not call net.sh.
 	procd_set_param respawn 300 10 5
 	procd_set_param term_timeout 15
 	procd_set_param stderr 1
@@ -37,8 +32,6 @@ start_service() {
 }
 
 service_stopped() {
-	# procd only asks the daemon to stop; wait (at most 20 s) until it has
-	# really gone, so its own cleanup can never land after a new start.
 	local i=0
 	while pgrep -f "$PROG run" >/dev/null 2>&1 && [ $i -lt 20 ]; do
 		sleep 1

@@ -124,7 +124,7 @@ config modem 'off'
 	if len(m) != 2 || m[0].ID != "main" || m[0].Name != "Telkomsel" || m[1].ID != "xl" || m[1].Name != "XL Orbit" {
 		t.Fatalf("modems %+v", m)
 	}
-	if len(m[0].Prefix) != 2 || m[0].Prefix[0] != "10.0-10.19" || m[1].Iface != "" || m[1].EveryH != 6 || m[1].Prefix != nil {
+	if len(m[0].Prefix) != 2 || m[0].Prefix[0] != "10.0-10.19" || m[1].Iface != "" || m[1].EveryM != 360 || m[1].Prefix != nil {
 		t.Fatalf("fields %+v", m)
 	}
 	if x, ok := c.Main.Modem("xl"); !ok || x.Method != "hilink" {
@@ -217,5 +217,64 @@ func TestXrayPayloadConfig(t *testing.T) {
 	}
 	if p := mk(map[string]string{"use_payload": "0"}); p.XPay || p.Enhanced || p.Proxy != "" {
 		t.Fatalf("off: %+v", p)
+	}
+}
+
+func TestGroups(t *testing.T) {
+	sec := func(name string, o map[string]string, members ...string) *uci.Section {
+		return &uci.Section{Type: "group", Name: name, Options: o, Lists: map[string][]string{"member": members}}
+	}
+	ss := []*uci.Section{
+		sec("g1", map[string]string{"name": "Bank", "type": "select"}, "@tunnel", "p1", "p1", "@direct"),
+		sec("g2", map[string]string{"name": "Direct"}),
+		sec("g3", map[string]string{"name": "Bank"}),
+		sec("g4", map[string]string{"name": "Game", "type": "weird", "fail": "block", "interval": "5"}),
+	}
+	for i := 0; i < 10; i++ {
+		ss = append(ss, sec("x"+string(rune('a'+i)), map[string]string{"name": "G" + string(rune('a'+i))}))
+	}
+	c, err := FromSections(ss)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Groups) != MaxGroups {
+		t.Fatalf("groups %d", len(c.Groups))
+	}
+	b, ok := c.Group("Bank")
+	if !ok || len(b.Members) != 3 || b.Fail != "tunnel" || b.Interval != 300 {
+		t.Fatalf("bank %+v", b)
+	}
+	g, _ := c.Group("Game")
+	if g.Type != "select" || g.Fail != "block" || g.Interval != 300 {
+		t.Fatalf("game %+v", g)
+	}
+	if _, ok := c.Group("Direct"); ok {
+		t.Fatal("reserved name accepted")
+	}
+}
+
+func TestRouting(t *testing.T) {
+	main := func(o map[string]string) *Config {
+		c, err := FromSections([]*uci.Section{{Type: "main", Name: "main", Options: o}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if c := main(map[string]string{"rules": "1"}); c.Main.Routing != RouteRule || !c.Main.RulesOn {
+		t.Fatalf("old rules=1: %+v", c.Main.Routing)
+	}
+	if c := main(map[string]string{}); c.Main.Routing != RouteGlobal || c.Main.GlobalUse != MemberTunnel || len(c.Groups) != 0 {
+		t.Fatalf("default: %q %q %d", c.Main.Routing, c.Main.GlobalUse, len(c.Groups))
+	}
+	if c := main(map[string]string{"routing": "direct", "rules": "1"}); c.Main.Routing != RouteDirect || c.Main.RulesOn {
+		t.Fatal("direct turns the engine off")
+	}
+	c := main(map[string]string{"routing": "global", "global_use": "g:Bank"})
+	if g, ok := c.Group(GlobalGroup); !ok || len(g.Members) != 1 || g.Members[0] != "g:Bank" {
+		t.Fatalf("global group %+v", g)
+	}
+	if GroupNameOK("Global") {
+		t.Fatal("global is reserved")
 	}
 }

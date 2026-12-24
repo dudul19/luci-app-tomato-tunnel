@@ -31,8 +31,6 @@ type SlowDNS struct {
 	streams atomic.Int64
 }
 
-// FirstStream reports whether this is the first stream opened on the session
-// (later ones, e.g. one per Xray connection, are only logged at debug level).
 func (s *SlowDNS) FirstStream() bool { return s.streams.Add(1) == 1 }
 
 var autoTypes = []uint16{slowdns.RRTypeTXT, slowdns.RRTypeNULL, slowdns.RRTypeCNAME, slowdns.RRTypeHTTPS, slowdns.RRTypeSVCB, slowdns.RRTypeDNSKEY}
@@ -262,8 +260,6 @@ func (s *SlowDNS) Close() {
 	})
 }
 
-// bigBuffers raises the socket buffers: the 208 KB default overflows when a
-// burst of answers arrives and the kernel drops them before they are read.
 func bigBuffers(c net.PacketConn) {
 	if u, ok := c.(*net.UDPConn); ok {
 		u.SetReadBuffer(4 << 20)

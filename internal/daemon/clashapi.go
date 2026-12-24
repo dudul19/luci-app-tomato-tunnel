@@ -180,9 +180,21 @@ func (a *clashAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "configs":
 		if r.Method == "GET" {
 			writeJSON(w, 200, a.configs())
-		} else {
-			w.WriteHeader(204)
+			return
 		}
+		var body struct {
+			Mode string `json:"mode"`
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		if mode := strings.ToLower(body.Mode); mode != "" && mode != a.d.conf().Main.Routing {
+			out, err := exec.Command(CtlPath, "routing", mode).CombinedOutput()
+			if err != nil {
+				apiErr(w, 400, strings.TrimSpace(string(out)))
+				return
+			}
+			a.d.log.Infof("api", "Zashboard: routing %s", mode)
+		}
+		w.WriteHeader(204)
 	case "proxies":
 		a.proxiesRoute(w, r, seg[1:])
 	case "group":
@@ -325,8 +337,8 @@ func (a *clashAPI) configs() map[string]any {
 	m := a.d.conf().Main
 	return map[string]any{
 		"port": 0, "socks-port": m.SocksPort, "redir-port": m.RedirPort, "tproxy-port": 0, "mixed-port": 0,
-		"allow-lan": m.SocksListen == "0.0.0.0", "bind-address": m.SocksListen, "mode": "rule", "mode-list": []string{"rule"},
-		"modes": []string{"rule"}, "log-level": m.LogLevel, "ipv6": false,
+		"allow-lan": m.SocksListen == "0.0.0.0", "bind-address": m.SocksListen, "mode": m.Routing, "mode-list": []string{config.RouteRule, config.RouteGlobal, config.RouteDirect},
+		"modes": []string{config.RouteRule, config.RouteGlobal, config.RouteDirect}, "log-level": m.LogLevel, "ipv6": false,
 		"tun": map[string]any{"enable": m.NetMode == "tun", "stack": "hev"},
 	}
 }
@@ -358,6 +370,9 @@ func (a *clashAPI) accounts() []acct {
 	seen := map[string]bool{groupName: true, modeGroup: true, "GLOBAL": true, "DIRECT": true, "REJECT": true}
 	for _, m := range modes {
 		seen[m[1]] = true
+	}
+	for _, g := range a.d.conf().Groups {
+		seen[g.Name] = true
 	}
 	var out []acct
 	for _, p := range a.profiles() {
@@ -451,8 +466,12 @@ func (a *clashAPI) proxies() map[string]any {
 	if all == nil {
 		all = []string{}
 	}
+	th := vlatHist(groupName)
+	if st.State == "connected" && st.PingMS > 0 {
+		th = append(th, map[string]any{"time": time.Unix(st.Updated, 0).UTC().Format(time.RFC3339), "delay": st.PingMS})
+	}
 	out[groupName] = map[string]any{"name": groupName, "type": groupType(d.policy()), "all": all, "now": now,
-		"history": []any{}, "alive": st.State == "connected", "udp": true, "extra": map[string]any{}, "icon": "",
+		"history": th, "alive": st.State == "connected", "udp": true, "extra": map[string]any{}, "icon": "",
 		"testUrl": d.conf().Main.CheckURL}
 	var ml []string
 	for _, m := range modes {
@@ -461,11 +480,95 @@ func (a *clashAPI) proxies() map[string]any {
 	}
 	out[modeGroup] = map[string]any{"name": modeGroup, "type": "Selector", "all": ml, "now": modeLabel(d.policy()),
 		"history": []any{}, "alive": true, "udp": true, "extra": map[string]any{}, "icon": ""}
-	out["GLOBAL"] = map[string]any{"name": "GLOBAL", "type": "Selector", "all": []string{groupName, modeGroup, "DIRECT", "REJECT"},
-		"now": groupName, "history": []any{}, "alive": true, "udp": true, "extra": map[string]any{}, "hidden": true}
-	out["DIRECT"] = map[string]any{"name": "DIRECT", "type": "Direct", "history": []any{}, "alive": true, "udp": true, "extra": map[string]any{}}
+	names := map[string]string{config.MemberTunnel: groupName, config.MemberDirect: "DIRECT"}
+	for _, x := range accs {
+		names[ProfileKey(x.p)] = x.name
+	}
+	gl := []string{groupName}
+	for _, gs := range d.groupStates() {
+		g, ok := d.conf().Group(gs.Name)
+		if !ok || g.Name == config.GlobalGroup {
+			continue
+		}
+		gl = append(gl, g.Name)
+		var mem []string
+		for _, m := range g.Members {
+			if n, ok := names[m]; ok {
+				mem = append(mem, n)
+			} else if strings.HasPrefix(m, config.MemberGroup) {
+				mem = append(mem, strings.TrimPrefix(m, config.MemberGroup))
+			}
+		}
+		if mem == nil {
+			mem = []string{}
+		}
+		cur := names[gs.NowKey]
+		if cur == "" {
+			cur = strings.TrimPrefix(gs.NowKey, config.MemberGroup)
+		}
+		out[g.Name] = map[string]any{"name": g.Name, "type": userGroupType(g.Type), "all": mem, "now": cur,
+			"history": vlatHist(g.Name), "alive": true, "udp": true, "extra": map[string]any{}, "icon": "", "testUrl": d.conf().Main.CheckURL,
+			"hidden": d.conf().Main.Routing != config.RouteRule}
+	}
+	m := d.conf().Main
+	if m.Routing != config.RouteRule {
+		gl = []string{groupName}
+		if strings.HasPrefix(m.GlobalUse, config.MemberGroup) {
+			gl = append(gl, strings.TrimPrefix(m.GlobalUse, config.MemberGroup))
+		}
+	}
+	gl = append(gl, all...)
+	gnow := names[m.GlobalUse]
+	if gnow == "" {
+		gnow = strings.TrimPrefix(m.GlobalUse, config.MemberGroup)
+	}
+	out["GLOBAL"] = map[string]any{"name": "GLOBAL", "type": "Selector", "all": append(gl, "DIRECT"),
+		"now": gnow, "history": vlatHist("GLOBAL"), "alive": true, "udp": true, "extra": map[string]any{}, "icon": "",
+		"hidden": m.Routing != config.RouteGlobal || m.GlobalUse == config.MemberTunnel, "testUrl": m.CheckURL}
+	out["DIRECT"] = map[string]any{"name": "DIRECT", "type": "Direct", "history": vlatHist("DIRECT"), "alive": true, "udp": true, "extra": map[string]any{}}
 	out["REJECT"] = map[string]any{"name": "REJECT", "type": "Reject", "history": []any{}, "alive": true, "udp": true, "extra": map[string]any{}}
 	return out
+}
+
+func userGroupType(t string) string {
+	switch t {
+	case "fastest":
+		return "URLTest"
+	case "fallback":
+		return "Fallback"
+	}
+	return "Selector"
+}
+
+func (a *clashAPI) memberKey(g config.Group, name string) (string, bool) {
+	for _, m := range g.Members {
+		switch {
+		case m == config.MemberTunnel && name == groupName, m == config.MemberDirect && name == "DIRECT":
+			return m, true
+		case strings.HasPrefix(m, config.MemberGroup) && strings.TrimPrefix(m, config.MemberGroup) == name:
+			return m, true
+		}
+	}
+	if p, ok := a.find(name); ok && memberOf(g, ProfileKey(p)) {
+		return ProfileKey(p), true
+	}
+	return "", false
+}
+
+func (a *clashAPI) globalKey(name string) (string, bool) {
+	switch name {
+	case groupName:
+		return config.MemberTunnel, true
+	case "DIRECT":
+		return config.MemberDirect, true
+	}
+	if g, ok := a.d.conf().Group(name); ok && g.Name != config.GlobalGroup {
+		return config.MemberGroup + g.Name, true
+	}
+	if p, ok := a.find(name); ok {
+		return ProfileKey(p), true
+	}
+	return "", false
 }
 
 func (a *clashAPI) find(name string) (config.Profile, bool) {
@@ -513,6 +616,34 @@ func (a *clashAPI) proxiesRoute(w http.ResponseWriter, r *http.Request, seg []st
 				}
 			}
 			apiErr(w, 400, "unknown mode")
+			return
+		}
+		if name == "GLOBAL" {
+			k, ok := a.globalKey(body.Name)
+			if !ok {
+				apiErr(w, 400, "proxy not found")
+				return
+			}
+			out, err := exec.Command(CtlPath, "global-use", k).CombinedOutput()
+			if err != nil {
+				apiErr(w, 400, strings.TrimSpace(string(out)))
+				return
+			}
+			a.d.log.Infof("api", "Zashboard: Global uses %s", body.Name)
+			w.WriteHeader(204)
+			return
+		}
+		if g, ok := a.d.conf().Group(name); ok {
+			k, ok := a.memberKey(g, body.Name)
+			if !ok {
+				apiErr(w, 400, "proxy not found")
+				return
+			}
+			if err := a.d.GroupSet(g.Name, k); err != nil {
+				apiErr(w, 400, err.Error())
+				return
+			}
+			w.WriteHeader(204)
 			return
 		}
 		if name != groupName {
@@ -572,7 +703,15 @@ func (a *clashAPI) delay(w http.ResponseWriter, r *http.Request, name string) {
 		a.groupDelay(w, r)
 		return
 	}
-	if name == "DIRECT" || name == "REJECT" || name == modeGroup || modeLabel(strings.ToLower(name)) == name {
+	if name == "DIRECT" {
+		a.virtualDelay(w, r, config.MemberDirect, "DIRECT")
+		return
+	}
+	if g, ok := a.d.conf().Group(name); ok {
+		a.virtualDelay(w, r, config.MemberGroup+g.Name, g.Name)
+		return
+	}
+	if name == "REJECT" || name == modeGroup || modeLabel(strings.ToLower(name)) == name {
 		apiErr(w, 400, "not testable")
 		return
 	}
@@ -614,18 +753,27 @@ func (a *clashAPI) groupDelay(w http.ResponseWriter, r *http.Request) {
 func (a *clashAPI) groupRoute(w http.ResponseWriter, r *http.Request, seg []string) {
 	px := a.proxies()
 	if len(seg) == 0 {
-		writeJSON(w, 200, map[string]any{"proxies": []any{px[groupName], px[modeGroup], px["GLOBAL"]}})
+		list := []any{px[groupName], px[modeGroup]}
+		for _, g := range a.d.conf().Groups {
+			if v, ok := px[g.Name]; ok {
+				list = append(list, v)
+			}
+		}
+		writeJSON(w, 200, map[string]any{"proxies": append(list, px["GLOBAL"])})
 		return
 	}
 	if len(seg) == 2 && seg[1] == "delay" {
 		if seg[0] == groupName || seg[0] == "GLOBAL" {
 			a.groupDelay(w, r)
+		} else if g, ok := a.d.conf().Group(seg[0]); ok {
+			a.userGroupDelay(w, r, g)
 		} else {
 			writeJSON(w, 200, map[string]int64{})
 		}
 		return
 	}
-	if v, ok := px[seg[0]]; ok && (seg[0] == groupName || seg[0] == modeGroup || seg[0] == "GLOBAL") {
+	_, user := a.d.conf().Group(seg[0])
+	if v, ok := px[seg[0]]; ok && (user || seg[0] == groupName || seg[0] == modeGroup || seg[0] == "GLOBAL") {
 		writeJSON(w, 200, v)
 		return
 	}
@@ -649,7 +797,14 @@ func (a *clashAPI) rules() []map[string]any {
 		return out
 	}
 	rs := e.Rules()
+	routing := a.d.conf().Main.Routing
+	if routing == config.RouteDirect {
+		return append(out, map[string]any{"type": "Match", "payload": "", "proxy": "DIRECT", "size": -1, "index": 0})
+	}
 	for i, r := range rs {
+		if routing == config.RouteGlobal && r.Action != rules.Block {
+			continue
+		}
 		typ, payload, size := r.Type, r.Value, -1
 		if typ == rules.TSet {
 			typ = "RuleSet"
@@ -658,9 +813,23 @@ func (a *clashAPI) rules() []map[string]any {
 			}
 			size = r.ListSize()
 		}
-		out = append(out, map[string]any{"type": typ, "payload": payload, "proxy": actProxy(r.Action), "size": size, "index": i})
+		px := actProxy(r.Action)
+		if r.Action == rules.Group {
+			px = r.Target
+		}
+		out = append(out, map[string]any{"type": typ, "payload": payload, "proxy": px, "size": size, "index": i})
 	}
-	out = append(out, map[string]any{"type": "Match", "payload": "", "proxy": actProxy(e.Default()), "size": -1, "index": len(rs)})
+	px := actProxy(e.Default())
+	if e.Default() == rules.Group {
+		px = e.DefaultName()
+	}
+	if routing == config.RouteGlobal {
+		px = "GLOBAL"
+		if a.d.conf().Main.GlobalUse == config.MemberTunnel {
+			px = groupName
+		}
+	}
+	out = append(out, map[string]any{"type": "Match", "payload": "", "proxy": px, "size": -1, "index": len(rs)})
 	return out
 }
 
@@ -670,8 +839,12 @@ func (a *clashAPI) ruleProviders() map[string]any {
 	if e == nil {
 		return out
 	}
+	routing := a.d.conf().Main.Routing
+	if routing == config.RouteDirect {
+		return out
+	}
 	for _, r := range e.Rules() {
-		if r.Type != rules.TSet || r.ListName() == "" {
+		if r.Type != rules.TSet || r.ListName() == "" || (routing == config.RouteGlobal && r.Action != rules.Block) {
 			continue
 		}
 		n := r.ListName()

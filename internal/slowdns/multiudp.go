@@ -7,10 +7,6 @@ import (
 	"time"
 )
 
-// MultiPacketConn spreads outgoing queries round-robin over several UDP
-// sockets (several source ports, so several flows towards the resolver) and
-// merges what comes back. The server tells clients apart by the ClientID in
-// the query name, so the source port does not matter to it.
 type MultiPacketConn struct {
 	conns []net.PacketConn
 	next  atomic.Uint32

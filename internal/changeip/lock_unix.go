@@ -8,10 +8,6 @@ import (
 	"syscall"
 )
 
-// LockFile is shared by every process that can change the IP: the daemon,
-// "tomato-tunnel changeip" started from LuCI while the tunnel is stopped, and
-// the bot. Only one radio toggle runs at a time; a second request gets
-// "already changing IP" instead of starting a parallel toggle.
 var LockFile = "/var/lock/tomato-tunnel-changeip.lock"
 
 func tryLock() (func(), bool) {

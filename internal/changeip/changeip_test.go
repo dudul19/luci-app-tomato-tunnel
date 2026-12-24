@@ -128,7 +128,7 @@ func TestWaitNewNeedsPublicIP(t *testing.T) {
 	pubIP = func(context.Context, string) string {
 		n++
 		if n < 3 {
-			return "" // link still coming up
+			return ""
 		}
 		return "182.6.1.2"
 	}

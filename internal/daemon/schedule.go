@@ -107,6 +107,12 @@ func (d *Daemon) scheduleBack(ctx context.Context, c *config.Config, runs map[st
 			}
 			d.log.Infof("schedule", "Schedule until %s: back to %s", s.End, r.Prev)
 			exec.CommandContext(ctx, CtlPath, "policy", r.Prev).Run()
+		case "routing":
+			if d.conf().Main.Routing != r.Value {
+				continue
+			}
+			d.log.Infof("schedule", "Schedule until %s: routing back to %s", s.End, r.Prev)
+			exec.CommandContext(ctx, CtlPath, "routing", r.Prev).Run()
 		}
 	}
 	return changed
@@ -148,6 +154,19 @@ func (d *Daemon) runSchedule(ctx context.Context, c *config.Config, s config.Sch
 		}
 		exec.CommandContext(ctx, CtlPath, "policy", s.Value).Run()
 		return schedRun{Action: "policy", Value: s.Value, Prev: cur}, cur != ""
+	case "routing":
+		cur := d.conf().Main.Routing
+		if s.Value == cur {
+			d.log.Infof("schedule", "Schedule %s: routing already %s", s.Time, s.Value)
+			return r, false
+		}
+		if s.HasEnd() {
+			d.log.Infof("schedule", "Schedule %s: routing %s until %s", s.Time, s.Value, s.End)
+		} else {
+			d.log.Infof("schedule", "Schedule %s: routing %s", s.Time, s.Value)
+		}
+		exec.CommandContext(ctx, CtlPath, "routing", s.Value).Run()
+		return schedRun{Action: "routing", Value: s.Value, Prev: cur}, cur != ""
 	}
 	return r, false
 }

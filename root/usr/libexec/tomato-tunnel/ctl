@@ -5,11 +5,6 @@ INIT=/etc/init.d/tomato-tunnel
 BANNER=/etc/tomato-tunnel/banner.img
 WWW=/www/luci-static/tomato-tunnel
 
-# lock NAME [SECONDS]: hold /var/lock/tomato-tunnel-NAME.lock on fd 9 for
-# the rest of this script (and for any background child, which inherits
-# fd 9). With SECONDS it waits that long for the lock, without it fails at
-# once. BusyBox flock has no -w, so the wait is a loop of flock -n. Without
-# flock (very old busybox) it does nothing and the call goes ahead.
 lock() {
 	command -v flock >/dev/null 2>&1 || return 0
 	mkdir -p /var/lock
@@ -47,6 +42,9 @@ case "$1" in
 		;;
 	version)
 		"$BIN" version
+		;;
+	ui-ver)
+		cat /usr/share/tomato-tunnel/ui.ver 2>/dev/null || "$BIN" version
 		;;
 	zash-info)
 		v=""
@@ -193,6 +191,37 @@ case "$1" in
 	ruleset-prune)
 		"$BIN" ruleset-prune
 		;;
+	group-set)
+		"$BIN" group-set "$2" "$3" || exit 1
+		if running; then
+			echo groups-reload >> "$RUN/cmd"
+			kill -USR2 "$pid"
+		fi
+		;;
+	routing)
+		case "$2" in rule|global|direct) ;; *) echo "bad routing"; exit 1 ;; esac
+		uci set tomato-tunnel.main.routing="$2"
+		uci commit tomato-tunnel
+		if running; then
+			echo rules-reload >> "$RUN/cmd"
+			kill -USR2 "$pid"
+		fi
+		echo ok
+		;;
+	global-use)
+		case "$2" in
+			@tunnel|@direct) ;;
+			g:?*) ;;
+			*) [ -n "$2" ] && [ "$(uci -q get tomato-tunnel."$2")" = profile ] || { echo "bad target"; exit 1; } ;;
+		esac
+		uci set tomato-tunnel.main.global_use="$2"
+		uci commit tomato-tunnel
+		if running; then
+			echo rules-reload >> "$RUN/cmd"
+			kill -USR2 "$pid"
+		fi
+		echo ok
+		;;
 	rules-reload)
 		if running; then
 			echo rules-reload >> "$RUN/cmd"
@@ -254,9 +283,6 @@ case "$1" in
 		tail -n "${2:-1000}" "$RUN/tunnel.log" 2>/dev/null
 		;;
 	log-if)
-		# log-if N SIZE: first line is the log size; the last N lines follow
-		# only when the size differs from SIZE, so an unchanged log costs
-		# LuCI nothing but one number.
 		size=$(wc -c < "$RUN/tunnel.log" 2>/dev/null || echo 0)
 		size=$((size + 0))
 		echo "$size"
@@ -374,7 +400,7 @@ case "$1" in
 		fi
 		;;
 	*)
-		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|rules-state|rules-check <site>|ruleset-test <url>|ruleset-update|ruleset-prune|rules-reload|switch <id>|policy <p>|cancel-switch|latency|latency-cached|sites|sites-check|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|zash-info|zash-secret|ifaces|wanlist|banner-set|banner-clear|list-save <name>|bot-status|bot-pair|bot-restart|bot-test" >&2
+		echo "usage: $0 status|start|stop|restart|schedule-sync|schedule-start|schedule-stop|usage|usage-reset|reload|changeip|changeip-detect|rules-state|rules-check <site>|ruleset-test <url>|ruleset-update|ruleset-prune|rules-reload|routing <rule|global|direct>|global-use <target>|group-set <group> <member>|switch <id>|policy <p>|cancel-switch|latency|latency-cached|sites|sites-check|conns|log|log-if|clear-log|test <id>|update-check|update-install|update-log|update-cached|zash-info|zash-secret|ifaces|wanlist|banner-set|banner-clear|list-save <name>|bot-status|bot-pair|bot-restart|bot-test" >&2
 		exit 2
 		;;
 esac

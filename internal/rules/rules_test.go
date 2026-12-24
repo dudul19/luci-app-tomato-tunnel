@@ -24,7 +24,8 @@ func TestParse(t *testing.T) {
 		{"GEOIP,US,Direct", false, ""},
 		{"DST-PORT,8000-8100,Tunnel", true, "DST-PORT,8000-8100,Tunnel"},
 		{"PROCESS-NAME,chrome.exe,Proxy", false, ""},
-		{"DOMAIN-SUFFIX,x.com,🚀 Proxy", false, ""},
+		{"DOMAIN-SUFFIX,x.com,🚀 Proxy", true, "DOMAIN-SUFFIX,x.com,🚀 Proxy"},
+		{"DOMAIN-SUFFIX,x.com,", false, ""},
 		{"DOMAIN,x", false, ""},
 	} {
 		r, err := Parse(c.in)
@@ -34,6 +35,30 @@ func TestParse(t *testing.T) {
 		if c.ok && r.String() != c.out {
 			t.Fatalf("%s: got %s", c.in, r.String())
 		}
+	}
+}
+
+func TestGroups(t *testing.T) {
+	e := New(Config{Enabled: true, Default: Group, DefGroup: "Lainnya", Groups: map[string]bool{"Bank": true, "Lainnya": true},
+		Rules: []string{"DOMAIN-SUFFIX,bca.co.id,Bank", "DOMAIN-SUFFIX,x.com,Hilang", "DST-PORT,53,Direct"}})
+	if len(e.Skipped) != 1 {
+		t.Fatalf("skipped %v", e.Skipped)
+	}
+	if a, i := e.Match(Query{Name: "ib.bca.co.id", Port: 443}); a != Group || e.Target(i) != "Bank" {
+		t.Fatalf("bank: %v %q", a, e.Target(i))
+	}
+	if a, i := e.Match(Query{Name: "x.com", Port: 443}); a != Group || i != -1 || e.Target(i) != "Lainnya" {
+		t.Fatalf("default: %v %d %q", a, i, e.Target(i))
+	}
+	if a, _ := e.Match(Query{Name: "dns.test", Port: 53}); a != Direct {
+		t.Fatalf("direct: %v", a)
+	}
+	if e.DefaultName() != "Lainnya" || e.Rules()[0].String() != "DOMAIN-SUFFIX,bca.co.id,Bank" {
+		t.Fatalf("names: %s %s", e.DefaultName(), e.Rules()[0].String())
+	}
+	e = New(Config{Enabled: true, Default: Group, DefGroup: "Hilang"})
+	if e.Default() != Tunnel || len(e.Skipped) != 1 {
+		t.Fatalf("missing default group: %v %v", e.Default(), e.Skipped)
 	}
 }
 

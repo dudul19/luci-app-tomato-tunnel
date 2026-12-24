@@ -249,8 +249,6 @@ func (d *Daemon) balanceLoop(ctx context.Context) {
 			want[ProfileKey(p)] = p
 		}
 		if tick%3 == 0 {
-			// ifstatus is a ubus call per account; every 15 s is plenty
-			// to notice a modem that went down.
 			d.balanceIfaces()
 		}
 		b := d.bal

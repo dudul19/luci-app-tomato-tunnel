@@ -26,27 +26,43 @@ var (
 
 var errBlocked = errors.New("blocked by a rule")
 
-func RulesConfig(m config.Main) rules.Config {
-	def, _ := rules.ParseAction(m.RulesDefault)
+func RulesConfig(c *config.Config) rules.Config {
+	m := c.Main
+	def, ok := rules.ParseAction(m.RulesDefault)
+	dg := ""
+	if !ok {
+		def, dg = rules.Group, m.RulesDefault
+	}
 	sets := map[string]string{}
 	for _, s := range m.RuleSets {
 		sets[s.ID] = s.Name
 	}
-	return rules.Config{Enabled: m.RulesOn, Default: def, BlockDNS: m.RulesBlockDNS, Rules: m.Rules, Sets: sets, Dir: RulesDir, GeoIDFile: GeoIDFile}
+	gs := map[string]bool{}
+	for _, g := range c.Groups {
+		gs[g.Name] = true
+	}
+	return rules.Config{Enabled: m.RulesOn, Default: def, DefGroup: dg, Groups: gs, BlockDNS: m.RulesBlockDNS, Rules: m.Rules, Sets: sets, Dir: RulesDir, GeoIDFile: GeoIDFile}
 }
 
 func (d *Daemon) loadRules() {
-	e := rules.New(RulesConfig(d.conf().Main))
+	e := rules.New(RulesConfig(d.conf()))
 	d.rset.Store(e)
 	for _, s := range e.Skipped {
 		d.log.Warnf("rules", "Rule skipped: %s", s)
 	}
-	if e.On() {
-		n := 0
-		for _, l := range e.Lists {
-			n += l.Size()
+	n := 0
+	for _, l := range e.Lists {
+		n += l.Size()
+	}
+	switch m := d.conf().Main; m.Routing {
+	case config.RouteDirect:
+		d.log.Infof("rules", "Routing Direct: everything skips the tunnel")
+	case config.RouteGlobal:
+		d.log.Infof("rules", "Routing Global: everything to %s, block rules still apply", d.memberName(m.GlobalUse))
+	default:
+		if e.On() {
+			d.log.Infof("rules", "Rules on: %d rules, %d list entries, otherwise %s", len(e.Rules()), n, e.DefaultName())
 		}
-		d.log.Infof("rules", "Rules on: %d rules, %d list entries, otherwise %s", len(e.Rules()), n, e.Default())
 	}
 	d.rulesDirty.Store(true)
 	debug.FreeOSMemory()
@@ -54,29 +70,66 @@ func (d *Daemon) loadRules() {
 
 func (d *Daemon) ruleEngine() *rules.Engine { return d.rset.Load() }
 
-func (d *Daemon) ruleFor(host string, port int) (rules.Action, string) {
+func (d *Daemon) globalRoute() (rules.Action, string, string) {
+	switch u := d.conf().Main.GlobalUse; u {
+	case config.MemberTunnel:
+		return rules.Tunnel, "", "Global"
+	case config.MemberDirect:
+		return rules.Direct, "", "Global"
+	}
+	return rules.Group, config.GlobalGroup, "Global"
+}
+
+func (d *Daemon) ruleFor(host string, port int) (rules.Action, string, string) {
 	e := d.ruleEngine()
+	routing := d.conf().Main.Routing
+	if routing == config.RouteDirect {
+		return rules.Direct, "", "Direct mode"
+	}
+	if routing == config.RouteGlobal && (e == nil || len(e.Rules()) == 0) {
+		return d.globalRoute()
+	}
 	if !e.On() {
-		return rules.Tunnel, ""
+		return rules.Tunnel, "", ""
 	}
 	q := rules.Query{Port: port}
 	if a, err := netip.ParseAddr(host); err == nil {
 		a = a.Unmap()
 		if a.IsLoopback() || a.IsUnspecified() {
-			return rules.Tunnel, ""
+			return rules.Tunnel, "", ""
 		}
 		q.IP = a
 		q.Name = d.flows.nameOf(a.String())
 	} else {
 		q.Name = host
 	}
+	if routing == config.RouteGlobal {
+		if ok, i := e.MatchBlock(q); ok {
+			d.rulesDirty.Store(true)
+			return rules.Block, "", e.Label(i)
+		}
+		return d.globalRoute()
+	}
 	act, i := e.Match(q)
 	d.rulesDirty.Store(true)
-	return act, e.Label(i)
+	return act, e.Target(i), e.Label(i)
 }
 
 func (d *Daemon) peekRule(dst, host string) (string, string) {
 	e := d.ruleEngine()
+	switch m := d.conf().Main; m.Routing {
+	case config.RouteDirect:
+		return "Direct", "Direct mode"
+	case config.RouteGlobal:
+		if a, _ := d.peekRuleEngine(e, dst, host); a == rules.Block.String() {
+			return d.peekRuleEngine(e, dst, host)
+		}
+		return d.memberName(m.GlobalUse), "Global"
+	}
+	return d.peekRuleEngine(e, dst, host)
+}
+
+func (d *Daemon) peekRuleEngine(e *rules.Engine, dst, host string) (string, string) {
 	if !e.On() {
 		return "", ""
 	}
@@ -95,13 +148,16 @@ func (d *Daemon) peekRule(dst, host string) (string, string) {
 		q.Name = h
 	}
 	a, i := e.Peek(q)
+	if a == rules.Group {
+		return e.Target(i), e.Label(i)
+	}
 	return a.String(), e.Label(i)
 }
 
-func (d *Daemon) ruleForAddr(addr string) (rules.Action, string) {
+func (d *Daemon) ruleForAddr(addr string) (rules.Action, string, string) {
 	h, p, err := net.SplitHostPort(addr)
 	if err != nil {
-		return rules.Tunnel, ""
+		return rules.Tunnel, "", ""
 	}
 	port, _ := strconv.Atoi(p)
 	return d.ruleFor(h, port)
@@ -135,6 +191,7 @@ type rulesState struct {
 	Entries int                   `json:"entries"`
 	Skipped []string              `json:"skipped,omitempty"`
 	Sets    map[string]rules.Meta `json:"sets"`
+	Groups  []GroupState          `json:"groups,omitempty"`
 }
 
 func (d *Daemon) writeRulesState(force bool) {
@@ -155,6 +212,7 @@ func (d *Daemon) writeRulesState(force bool) {
 	for _, s := range d.conf().Main.RuleSets {
 		st.Sets[s.ID] = rules.ReadMeta(RulesDir, s.ID)
 	}
+	st.Groups = d.groupStates()
 	b, _ := json.Marshal(st)
 	tmp := RulesStateFile + ".tmp"
 	if os.WriteFile(tmp, b, 0644) == nil {

@@ -83,9 +83,11 @@ func (d *Daemon) reloadSettings() {
 		m.IPTarget, m.Modems = c.Main.IPTarget, c.Main.Modems
 		m.BalanceSticky = c.Main.BalanceSticky
 		m.RulesOn, m.RulesDefault, m.RulesBlockDNS = c.Main.RulesOn, c.Main.RulesDefault, c.Main.RulesBlockDNS
+		m.Routing, m.GlobalUse = c.Main.Routing, c.Main.GlobalUse
 		m.Rules, m.RuleSets, m.RulesetEvery = c.Main.Rules, c.Main.RuleSets, c.Main.RulesetEvery
 		m.FallbackBack, m.BlockQUIC, m.QUICMode = c.Main.FallbackBack, c.Main.BlockQUIC, c.Main.QUICMode
 		m.UpdateCheck, m.UpdateRepo, m.UpdateChannel = c.Main.UpdateCheck, c.Main.UpdateRepo, c.Main.UpdateChannel
+		x.Groups = c.Groups
 		if len(c.Profiles) > 0 {
 			x.Profiles = c.Profiles
 		}
@@ -217,6 +219,7 @@ type ModemStatus struct {
 	Changing bool   `json:"changing,omitempty"`
 	Msg      string `json:"msg,omitempty"`
 	Last     int64  `json:"last,omitempty"`
+	Next     int64  `json:"next,omitempty"`
 }
 
 func (d *Daemon) setModem(id string, f func(*ModemStatus)) {
@@ -227,6 +230,20 @@ func (d *Daemon) setModem(id string, f func(*ModemStatus)) {
 			}
 		}
 	})
+}
+
+func (d *Daemon) schedNext(on bool) {
+	for _, m := range d.conf().Main.Modems {
+		var next int64
+		if on && m.EveryM > 0 {
+			last, ok := d.lastIP[m.ID]
+			if !ok {
+				last = d.lastIPChange
+			}
+			next = last.Add(time.Duration(m.EveryM) * time.Minute).Unix()
+		}
+		d.setModem(m.ID, func(x *ModemStatus) { x.Next = next })
+	}
 }
 
 func (d *Daemon) modemStatus() {

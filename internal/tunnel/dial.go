@@ -49,11 +49,6 @@ func (d *Dialer) netDialer() *net.Dialer {
 	return nd
 }
 
-// Server addresses are kept per host name: a Pool, and so its Dialer, is
-// rebuilt on every reconnect, and a reconnect must not wait on the operator's
-// DNS (it used to stall 20-40 s there, or fail when the operator drops DNS
-// while the tunnel is down). The cache is also written to HostCacheFile (RAM,
-// /var/run) so a daemon restart starts with it.
 var hostCache = struct {
 	sync.Mutex
 	loaded  bool
@@ -70,7 +65,6 @@ func envOr(k, def string) string {
 	return def
 }
 
-// loadHosts reads the cache file once; the caller holds hostCache.
 func loadHosts() {
 	if hostCache.loaded {
 		return
@@ -91,7 +85,6 @@ func loadHosts() {
 	}
 }
 
-// saveHosts writes the cache file; the caller holds hostCache.
 func saveHosts() {
 	b, err := json.Marshal(hostCache.ip)
 	if err != nil {
@@ -117,10 +110,6 @@ var lookupAddrs = func(ctx context.Context, nd *net.Dialer, host string) ([]net.
 
 var nat64Prefix = net.ParseIP("64:ff9b::")
 
-// pickAddr chooses the address to dial. IPv4 first. When the A query failed
-// but an operator's DNS64 still answered AAAA, the answer is a NAT64 address
-// (64:ff9b::/96) the router usually has no route to: the IPv4 address inside
-// it is used instead. A plain IPv6 address only for a host without IPv4.
 func pickAddr(ips []net.IP) string {
 	for _, ip := range ips {
 		if v4 := ip.To4(); v4 != nil {
@@ -140,7 +129,6 @@ func pickAddr(ips []net.IP) string {
 
 func isV4(ip string) bool { return strings.Contains(ip, ".") }
 
-// storeHost never lets an IPv6 answer replace a known IPv4 address.
 func storeHost(host, ip string) {
 	hostCache.Lock()
 	defer hostCache.Unlock()
@@ -173,8 +161,6 @@ func (d *Dialer) lookup(ctx context.Context, host string) (string, error) {
 	return cachedHost(host), nil
 }
 
-// refresh looks the host up again in the background, one lookup per host at
-// a time, so a changed server address is picked up by the next connect.
 func (d *Dialer) refresh(host string) {
 	hostCache.Lock()
 	if hostCache.pending[host] {

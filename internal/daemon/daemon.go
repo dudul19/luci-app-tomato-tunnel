@@ -42,9 +42,6 @@ const TunName = "tt0"
 
 const HistLen = 30
 
-// conf returns the live settings. They are never changed in place: setConf
-// swaps in a changed copy, so a reader on another goroutine always sees a
-// whole, consistent config.
 func (d *Daemon) conf() *config.Config { return d.cfgp.Load() }
 
 func (d *Daemon) setConf(f func(c *config.Config)) {
@@ -145,6 +142,7 @@ type Daemon struct {
 	lastIPChange time.Time
 	lastIP       map[string]time.Time
 	bal          *balancer
+	grp          *groupMgr
 	api          *clashAPI
 	flows        flowTable
 	mainBad      atomic.Bool
@@ -154,8 +152,10 @@ type Daemon struct {
 }
 
 func (d *Daemon) Dial(addr string) (net.Conn, error) {
-	act, label := d.ruleForAddr(addr)
+	act, grp, label := d.ruleForAddr(addr)
 	switch act {
+	case rules.Group:
+		return d.groupDial(grp, addr, label)
 	case rules.Block:
 		d.blockedFlow("tcp", addr, label)
 		return nil, errBlocked
@@ -229,7 +229,11 @@ func (d *Daemon) NativeUDPTo(dst *net.UDPAddr, onPacket func(src *net.UDPAddr, d
 	label := ""
 	if dst != nil {
 		var act rules.Action
-		act, label = d.ruleFor(dst.IP.String(), dst.Port)
+		var grp string
+		act, grp, label = d.ruleFor(dst.IP.String(), dst.Port)
+		if act == rules.Group {
+			return d.groupUDP(grp, dst, onPacket, label)
+		}
 		if act == rules.Block {
 			d.blockedFlow("udp", dst.String(), label)
 			return nil, true, errBlocked
@@ -340,7 +344,7 @@ func Run(cfgPath string, foreground bool) error {
 	log.SetLevel(cfg.Main.LogLevel)
 	d := &Daemon{cfgPath: cfgPath, log: log,
 		switchCh: make(chan string, 1), autoKick: make(chan struct{}, 1), autoRes: make(chan LatencyReport, 1),
-		ipCh: make(chan string, 1), lastIP: map[string]time.Time{}, bal: newBalancer(), use: usage.Load(UsageFile, UsageLiveFile), lastIPChange: time.Now()}
+		ipCh: make(chan string, 1), lastIP: map[string]time.Time{}, bal: newBalancer(), grp: newGroupMgr(), use: usage.Load(UsageFile, UsageLiveFile), lastIPChange: time.Now()}
 	d.cfgp.Store(cfg)
 	d.st = Status{State: "starting", NetMode: cfg.Main.NetMode, Policy: cfg.Main.Policy, Version: Version, PID: os.Getpid()}
 	os.Remove(CmdFile)
@@ -373,9 +377,6 @@ func Run(cfgPath string, foreground bool) error {
 		}
 	}()
 
-	// A crash or a power cut can leave routes, nft tables or the dnsmasq
-	// redirect behind. procd respawns only the binary (not start_service),
-	// so clean up here before anything else is set up.
 	netScript(append(os.Environ(), "TUN="+TunName, "LAN="+cfg.Main.LanIface), "down")
 
 	d.loadRules()
@@ -391,6 +392,7 @@ func Run(cfgPath string, foreground bool) error {
 	go d.scheduleLoop(ctx)
 	go d.modemStatus()
 	go d.balanceLoop(ctx)
+	go d.groupLoop(ctx)
 	go d.sitesLoop(ctx)
 	go reapXrayLoop(ctx, d.log)
 	go removeOldAddons(ctx, d.log)
@@ -828,6 +830,8 @@ func (d *Daemon) monitor(ctx context.Context, pool *tunnel.Pool) monResult {
 	defer auto.Stop()
 	sched := time.NewTicker(time.Minute)
 	defer sched.Stop()
+	d.schedNext(true)
+	defer d.schedNext(false)
 	for {
 		select {
 		case t := <-d.ipCh:
@@ -842,11 +846,12 @@ func (d *Daemon) monitor(ctx context.Context, pool *tunnel.Pool) monResult {
 				if !ok {
 					last = d.lastIPChange
 				}
-				if h := m.EveryH; h > 0 && time.Since(last) >= time.Duration(h)*time.Hour {
-					_, t := d.changeIP(ctx, fmt.Sprintf("Scheduled Change IP %s (every %d h)", m.Name, h), m.ID)
+				if e := m.EveryM; e > 0 && time.Since(last) >= time.Duration(e)*time.Minute {
+					_, t := d.changeIP(ctx, fmt.Sprintf("Scheduled Change IP %s (every %d min)", m.Name, e), m.ID)
 					tun = tun || t
 				}
 			}
+			d.schedNext(true)
 			if tun {
 				return monResult{reason: "IP changed"}
 			}
@@ -1019,8 +1024,6 @@ func (d *Daemon) handleCmds(ctx context.Context) {
 				t = f[1]
 			}
 			if d.ipBusy.Load() {
-				// A second press while the radio is still toggling would
-				// queue a second change right after the first one.
 				d.log.Infof("changeip", "Change IP is already running, extra request ignored")
 				continue
 			}
@@ -1040,7 +1043,11 @@ func (d *Daemon) handleCmds(ctx context.Context) {
 			d.reloadSettings()
 			d.loadRules()
 			d.writeRulesState(true)
+		case "groups-reload":
+			d.grp.loadNow()
+			d.writeRulesState(true)
 		case "ruleset-update":
+			d.reloadSettings()
 			go func() {
 				d.refreshRulesets(ctx, true)
 				d.loadRules()
@@ -1165,10 +1172,6 @@ func (d *Daemon) netSetup() error {
 	return nil
 }
 
-// netScript runs net.sh with a time limit, so a stuck nft, ip or dnsmasq
-// restart can never hold the tunnel (or a stop) forever. net.sh itself takes
-// a lock, so calls from the daemon, the init script and the package scripts
-// run one after another, never on top of each other.
 func netScript(env []string, arg string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

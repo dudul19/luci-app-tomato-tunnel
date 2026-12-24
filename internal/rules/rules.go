@@ -19,6 +19,7 @@ const (
 	Tunnel Action = iota
 	Direct
 	Block
+	Group
 )
 
 func (a Action) String() string {
@@ -61,13 +62,21 @@ type Rule struct {
 	Type   string
 	Value  string
 	Action Action
+	Target string
 
 	prefix netip.Prefix
 	lo, hi int
 	list   *List
 }
 
-func (r Rule) String() string { return r.Type + "," + r.Value + "," + r.Action.String() }
+func (r Rule) String() string { return r.Type + "," + r.Value + "," + r.ActionName() }
+
+func (r Rule) ActionName() string {
+	if r.Action == Group {
+		return r.Target
+	}
+	return r.Action.String()
+}
 
 func (r Rule) Label(i int) string {
 	if r.Type == TSet && r.list != nil && r.list.Name != "" {
@@ -87,7 +96,10 @@ func Parse(line string) (Rule, error) {
 	r := Rule{Type: strings.ToUpper(f[0]), Value: f[1]}
 	a, ok := ParseAction(f[2])
 	if !ok {
-		return Rule{}, fmt.Errorf("unknown action %q", f[2])
+		if f[2] == "" {
+			return Rule{}, fmt.Errorf("action is empty")
+		}
+		a, r.Target = Group, f[2]
 	}
 	r.Action = a
 	switch r.Type {
@@ -152,6 +164,8 @@ func parsePorts(s string) (int, int, error) {
 type Config struct {
 	Enabled   bool
 	Default   Action
+	DefGroup  string
+	Groups    map[string]bool
 	BlockDNS  bool
 	Rules     []string
 	Sets      map[string]string
@@ -162,6 +176,7 @@ type Config struct {
 type Engine struct {
 	rules    []Rule
 	def      Action
+	defGroup string
 	blockDNS bool
 	hasName  bool
 	hits     []atomic.Int64
@@ -175,11 +190,23 @@ func New(c Config) *Engine {
 		return e
 	}
 	e.def, e.blockDNS = c.Default, c.BlockDNS
+	if e.def == Group {
+		if c.Groups[c.DefGroup] {
+			e.defGroup = c.DefGroup
+		} else {
+			e.def = Tunnel
+			e.Skipped = append(e.Skipped, "MATCH,"+c.DefGroup+": group not found, using Tunnel")
+		}
+	}
 	var geo *List
 	for _, line := range c.Rules {
 		r, err := Parse(line)
 		if err != nil {
 			e.Skipped = append(e.Skipped, line+": "+err.Error())
+			continue
+		}
+		if r.Action == Group && !c.Groups[r.Target] {
+			e.Skipped = append(e.Skipped, line+": group not found")
 			continue
 		}
 		switch r.Type {
@@ -228,6 +255,23 @@ func (e *Engine) On() bool { return e != nil && (len(e.rules) > 0 || e.def != Tu
 func (e *Engine) Rules() []Rule { return e.rules }
 
 func (e *Engine) Default() Action { return e.def }
+
+func (e *Engine) DefaultName() string {
+	if e.def == Group {
+		return e.defGroup
+	}
+	return e.def.String()
+}
+
+func (e *Engine) Target(i int) string {
+	if e == nil {
+		return ""
+	}
+	if i < 0 || i >= len(e.rules) {
+		return e.defGroup
+	}
+	return e.rules[i].Target
+}
 
 func (e *Engine) BlockDNS() bool { return e != nil && e.blockDNS && e.hasName }
 
@@ -300,6 +344,18 @@ func (e *Engine) Peek(q Query) (Action, int) {
 		}
 	}
 	return e.def, -1
+}
+
+func (e *Engine) MatchBlock(q Query) (bool, int) {
+	if e == nil || len(e.rules) == 0 {
+		return false, -1
+	}
+	a, i := e.Peek(q)
+	if a != Block || i < 0 {
+		return false, -1
+	}
+	e.count(i)
+	return true, i
 }
 
 func (e *Engine) BlockName(name string) (bool, int) {

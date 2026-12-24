@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](GUIDE.id.md)
 
-Every feature up to **version 1.9.0**.
+For the latest version; what each version added is in [Version history](#20-version-history).
 
 ## Contents
 
@@ -167,7 +167,7 @@ Switching accounts and the mode is in the [Accounts tab](#6-accounts-tab) or in 
 Live traffic, connections, rules and log, built in. Replaces the Connections tab of 1.8.x.
 
 - Open it with the **Zashboard** button on the Dashboard. It opens already connected, no setup screen.
-- **Proxies**: switch account and mode. **Connections**: device, site, account, rule, speed; close one or all. **Rules**: the rules in use. **Logs**: the tunnel log.
+- **Proxies**: switch account, mode and group choices. **Connections**: device, site, account, rule, speed; close one or all. **Rules**: the rules in use. **Logs**: the tunnel log.
 - **Settings › Zashboard**: **Clash API** on/off (off = no extra RAM), **Listen on** LAN or the router only, **Port** (default `9696`), **Secret** (made on first start).
 - WAN stays closed by the firewall. Buttons that do not apply to Tomato Tunnel (core upgrade, TUN, ports, GEO update…) are hidden.
 
@@ -229,7 +229,7 @@ Each modem needs its own interface (**Network › Interfaces**) with **Use defau
 - **Wait in between**: how long the modem stays off, at least 1 second. Not used for HiLink.
 - **Max tries**: try limit (1–20).
 - **After failed connects**: change IP automatically after several failed connects.
-- **Every (hours)**: scheduled change, `0` = off.
+- **Every (minutes)**: scheduled change every so many minutes (up to 10080 = 7 days), `0` = off. Runs while the tunnel is on; the next time shows in the modem list. Old hour settings are turned into minutes.
 - **Keep trying until the IP is in**: the IP ranges wanted. Empty = any IP.
 
 Example in the **Log** tab:
@@ -316,7 +316,7 @@ Traffic per day, month, account and device (device needs TUN). **Period starts o
 
 Each line: **time**, **days**, **action**, value, **until**.
 
-- **Use account** / **Set mode**: switch at the time, back at **until** (empty = stays).
+- **Use account** / **Set mode** / **Set routing**: switch at the time, back at **until** (empty = stays).
 - **Tunnel on/off**: **Off** = off in the window, **On only** = on only in the window.
 - Windows may cross midnight. Uses the router clock.
 
@@ -362,9 +362,25 @@ Each line: **time**, **days**, **action**, value, **until**.
 
 | Setting | What it does |
 |---|---|
-| Use rules | Off: everything goes through the tunnel |
-| When nothing matches | Where traffic goes when no rule matches: **Tunnel** (default), Direct or Block |
+| Routing | **Rule**: use the rule list and groups. **Global**: everything to one place (Global uses: Tunnel, a group, one account or Direct); rules with the **Block** action (from any list, your own included) still block, other rules are skipped. Without Block rules, everything goes to Global uses. **Direct**: everything leaves through the modem without the tunnel, nothing is blocked, the tunnel stays connected. Also changeable in Zashboard (Rule / Global / Direct) and by Schedule |
+| When nothing matches | Rule only. Where traffic goes when no rule matches: **Tunnel** (default), Direct, Block or one of your groups |
 | Blocked sites | **Answer DNS with 0.0.0.0** (recommended): blocked at DNS, never uses the tunnel. Needs DNS through the tunnel and Manage dnsmasq. **Drop the connection only**: only the connection is dropped |
+
+### Groups
+
+A group lets some sites use another account, for example banks on account A and streaming on account B, at the same time, without Balance mode. Rules point at the group's name.
+
+| Type | Account used |
+|---|---|
+| Select | Picked by you in the Groups table or in Zashboard › Proxies |
+| Fastest | Lowest ping, checked every 5 minutes while the group is in use |
+| Fallback | The first one that connects, top to bottom |
+
+- A group holds accounts, **Tunnel** (the Dashboard account, or Balance), **Direct** or other groups.
+- An account connects when a site needs it and disconnects after 5 minutes without use. An account already connected as the Dashboard account or in Balance is shared.
+- At most 3 SSH / ZiVPN accounts stay connected for groups at a time. Xray accounts do not count.
+- **When none works**: if every member fails, use Tunnel or Block.
+- Up to 8 groups. Renaming a group updates the rules that use it; deleting a group moves its rules to Tunnel.
 
 ### Rule list
 
@@ -380,9 +396,9 @@ Checked from the top; the first match wins. Change the order with the arrow butt
 | DST-PORT | One port or a range | `5000-5100` |
 | RULE-SET | A list from Rule-sets | `Ads` |
 
-- **Action**: Tunnel, Direct or Block.
+- **Action**: Tunnel, Direct, Block or a group name.
 - **Add rule** takes several values at once, one per line.
-- **Import Clash rules…**: paste the `rules:` part of a Clash config, or press **Choose file…** to read it from a config file (only `rules:` is taken, account passwords are not). Each group maps to Tunnel, Direct or Block; `MATCH` becomes When nothing matches. Unsupported rules are skipped and listed. Add a RULE-SET under Rule-sets first.
+- **Import Clash rules…**: paste the `rules:` part of a Clash config, or press **Choose file…** to read it from a config file (only `rules:` is taken, account passwords are not). Each group can stay a group (**Keep as group**, starting with Tunnel only; tick your accounts in Groups) or map to Tunnel, Direct or Block; `MATCH` becomes When nothing matches. Unsupported rules are skipped and listed. Add a RULE-SET under Rule-sets first.
 
 ### Rule-sets
 
@@ -399,16 +415,16 @@ Domain or IP lists from a link (`https://…`) or a file on the router.
 
 ### Example: block ads
 
-1. **Add rule-set**: Name `Ads`, Link `https://big.oisd.nl/domainswild2`.
-2. **Add rule**: Type RULE-SET, `Ads`, Action **Block**.
-3. Turn on **Use rules**, set **Blocked sites** to Answer DNS with 0.0.0.0, then **Save & Apply**.
+1. **Add rule-set**: Name `Block`, Link `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/block.yaml`.
+2. **Add rule**: Type RULE-SET, `Block`, Action **Block**.
+3. Set **Routing** to Rule and **Blocked sites** to Answer DNS with 0.0.0.0, then **Save & Apply**.
 
-List choices. If some ads still get past oisd big, use the first list:
+List choices:
 
 | List | Link | Entries | RAM |
 |---|---|---|---|
-| oisd big + extra | `https://raw.githubusercontent.com/dudul19/config-openclash/main/rule_provider/adblock.yaml` | ~224k | ~19 MB |
-| oisd big (recommended) | `https://big.oisd.nl/domainswild2` | ~214k | ~18 MB |
+| rules-tomato-tunnel Block: oisd big + extra ads and trackers (recommended) | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/block.yaml` | ~225k | ~5 MB |
+| oisd big | `https://big.oisd.nl/domainswild2` | ~214k | ~18 MB |
 | oisd small (low-RAM routers) | `https://small.oisd.nl/domainswild2` | ~64k | ~6 MB |
 | oisd nsfw (adult sites) | `https://nsfw.oisd.nl/domainswild2` | ~445k | ~38 MB |
 | oisd nsfw small | `https://nsfw-small.oisd.nl/domainswild2` | ~16k | ~2 MB |
@@ -416,6 +432,42 @@ List choices. If some ads still get past oisd big, use the first list:
 The oisd lists come from [oisd.nl](https://oisd.nl) (GPL-3.0), updated daily.
 
 Ads served from the same domain as the content (for example YouTube ads) cannot be blocked through DNS.
+
+### Example: ready lists (rules-tomato-tunnel)
+
+[rules-tomato-tunnel](https://github.com/dudul19/rules-tomato-tunnel) has lists ready for Tomato Tunnel (Clash YAML format).
+
+| Name | What is in it | Entries | Link |
+|---|---|---|---|
+| Direct | LAN and local addresses | 14 | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/direct.yaml` |
+| Bank | Banks, e-wallets, paylater, investing, local services | ~230 | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/bank.yaml` |
+| Block | Ads and trackers (oisd big plus extras) | ~225k | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/block.yaml` |
+| Streaming | YouTube, Netflix, TikTok, Spotify, live and video apps | ~400 | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/streaming.yaml` |
+| Games | Online games | ~1.6k | `https://raw.githubusercontent.com/dudul19/rules-tomato-tunnel/main/rules/games.yaml` |
+
+Everything else goes through the tunnel, so it needs no list.
+
+1. **Rule-sets › Add rule-set**: add the five lists above, with the Name exactly as in the table.
+2. **Import Clash rules…**: paste these rules, then pick **Keep as group** for Bank, Streaming and Games:
+
+   ```
+   rules:
+     - RULE-SET,Direct,DIRECT
+     - RULE-SET,Bank,Bank
+     - RULE-SET,Block,REJECT
+     - RULE-SET,Streaming,Streaming
+     - RULE-SET,Games,Games
+     - MATCH,Tunnel
+   ```
+
+   DIRECT becomes Direct, REJECT becomes Block, Tunnel stays Tunnel.
+3. **Groups**:
+   - Add **Best Ping**: type Fastest with your accounts. It always uses the account with the lowest ping.
+   - Edit Bank, Streaming and Games: type Select with Tunnel, Best Ping, your accounts and Direct, so each can be switched in Zashboard.
+   - Suggested picks: Bank = Tunnel (Direct when a bank app refuses the VPN), Streaming = the account for video, Games = Best Ping.
+4. **Routing** = Rule, **Blocked sites** = Answer DNS with 0.0.0.0, then **Save & Apply**.
+
+Rule order matters: Direct on top keeps the router and LAN off the tunnel, Bank before Block keeps bank sites from being blocked.
 
 ### Example: banks and local sites direct
 
@@ -486,7 +538,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode, rules off, Speedtest by Ookla fr
 - The line topped out at about 94 Mbps; the router had cores to spare.
 - SSH and ZiVPN accounts add only a few MB. Tailscale ~35–50 MB.
 - On S905X and similar, Balance at 80–100 Mbps can use 1.5–2 cores.
-- Rule-sets: the 224 thousand-entry ad list adds about 18 MB. Not loaded while Use rules is off.
+- Rule-sets: the 224 thousand-entry ad list adds about 18 MB. Not loaded while Routing is Direct.
 
 ## 19. Common problems
 
@@ -537,6 +589,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, TUN mode, rules off, Speedtest by Ookla fr
 | 1.8.1 | Rules (Tunnel, Direct, Block per site, rule-sets from a link or file, Clash import), Rule column in Connections, HiLink Change IP by network scan, SlowDNS UDP sockets default 1 |
 | 1.8.2 | Rule-sets download through the tunnel, Upload file for rule-sets, Clash import from a file |
 | 1.9.0 | Xray built in (no add-on, about 100 MB less RAM), Zashboard built in (replaces the Connections tab), Site check on the Dashboard, rule-sets use a third of the RAM, safer update, Happy New Year banner |
+| 1.9.1 | Proxy groups (Select, Fastest, Fallback, nested groups), Rule / Global / Direct routing, group cards and DIRECT ping in Zashboard, Change IP schedule in minutes, group accounts reconnect faster after Change IP, new Happy New Year banner |
 
 ---
 

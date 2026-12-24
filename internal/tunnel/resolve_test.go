@@ -38,7 +38,7 @@ func withLookup(t *testing.T, f func(ctx context.Context, nd *net.Dialer, host s
 	lookupAddrs = f
 	resetHosts(t, t.TempDir()+"/hosts.json")
 	t.Cleanup(func() {
-		for i := 0; i < 200; i++ { // let background refreshes finish
+		for i := 0; i < 200; i++ {
 			hostCache.Lock()
 			n := len(hostCache.pending)
 			hostCache.Unlock()
@@ -58,7 +58,7 @@ func TestResolveUsesCacheWithoutWaiting(t *testing.T) {
 		if calls.Add(1) == 1 {
 			return []net.IP{net.ParseIP("1.2.3.4")}, nil
 		}
-		select { // operator DNS hanging
+		select {
 		case <-slow:
 		case <-ctx.Done():
 		}
@@ -69,7 +69,6 @@ func TestResolveUsesCacheWithoutWaiting(t *testing.T) {
 	if ip, err := d.resolve(context.Background(), "vip.example"); err != nil || ip != "1.2.3.4" {
 		t.Fatalf("first resolve = %q, %v", ip, err)
 	}
-	// A new Dialer, as after a reconnect: the cached address comes back at once.
 	t0 := time.Now()
 	ip, err := (&Dialer{}).resolve(context.Background(), "vip.example")
 	if err != nil || ip != "1.2.3.4" || time.Since(t0) > 100*time.Millisecond {
@@ -125,7 +124,6 @@ func TestHostCacheSurvivesRestart(t *testing.T) {
 	if ip, err := (&Dialer{}).resolve(context.Background(), "vip.example"); err != nil || ip != "139.190.99.212" {
 		t.Fatalf("resolve = %q, %v", ip, err)
 	}
-	// Daemon restart: memory empty, operator DNS dead.
 	resetHosts(t, file)
 	lookupAddrs = func(ctx context.Context, _ *net.Dialer, _ string) ([]net.IP, error) {
 		return nil, errors.New("i/o timeout")

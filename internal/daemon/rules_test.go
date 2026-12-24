@@ -8,6 +8,7 @@ import (
 	"github.com/dudul19/tomato-tunnel/internal/config"
 	"github.com/dudul19/tomato-tunnel/internal/logx"
 	"github.com/dudul19/tomato-tunnel/internal/proxy"
+	"github.com/dudul19/tomato-tunnel/internal/rules"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -49,7 +50,7 @@ func TestDialRules(t *testing.T) {
 	if _, err := d.Dial("example.com:443"); err == nil || errors.Is(err, errBlocked) {
 		t.Fatalf("tunnel path without a pool must fail with no session, got %v", err)
 	}
-	if a, l := d.ruleForAddr(ln.Addr().String()); a != 0 || l != "" {
+	if a, _, l := d.ruleForAddr(ln.Addr().String()); a != 0 || l != "" {
 		t.Fatalf("loopback must stay on the tunnel path: %v %q", a, l)
 	}
 	n := 0
@@ -151,5 +152,30 @@ func TestDNSBlockMAC(t *testing.T) {
 	}
 	if c, m2 := proxy.TakeMAC(clean); m2 != "" || len(c) != len(clean) {
 		t.Fatal("second take changed it")
+	}
+}
+
+func TestRouting(t *testing.T) {
+	rs := []string{"DOMAIN-SUFFIX,ads.test,Block", "DOMAIN-SUFFIX,bank.test,Direct"}
+	d := rulesDaemon(t, config.Main{RulesOn: true, Routing: config.RouteGlobal, GlobalUse: config.MemberTunnel, RulesDefault: "tunnel", RulesBlockDNS: true, Rules: rs})
+	if a, _, _ := d.ruleFor("x.ads.test", 443); a != rules.Block {
+		t.Fatalf("global must keep blocks: %v", a)
+	}
+	if a, _, l := d.ruleFor("bank.test", 443); a != rules.Tunnel || l != "Global" {
+		t.Fatalf("global ignores other rules: %v %q", a, l)
+	}
+	if !d.dnsBlock("x.ads.test.", "") {
+		t.Fatal("global must answer blocked DNS")
+	}
+	d = rulesDaemon(t, config.Main{RulesOn: true, Routing: config.RouteGlobal, GlobalUse: "g:Bank", Rules: rs})
+	if a, g, _ := d.ruleFor("example.com", 443); a != rules.Group || g != config.GlobalGroup {
+		t.Fatalf("global to group: %v %q", a, g)
+	}
+	d = rulesDaemon(t, config.Main{RulesOn: false, Routing: config.RouteDirect, Rules: rs, RulesBlockDNS: true})
+	if a, _, _ := d.ruleFor("x.ads.test", 443); a != rules.Direct {
+		t.Fatalf("direct sends all direct: %v", a)
+	}
+	if d.dnsBlock("x.ads.test.", "") {
+		t.Fatal("direct blocks nothing")
 	}
 }

@@ -402,9 +402,6 @@ func waitNew(ctx context.Context, dev string, local func() string, old addrs, ma
 		a := probe(ctx, dev, local)
 		if !a.empty() {
 			last = a
-			// The public IP was readable before the change: wait until it
-			// is readable again, or a link that is not up yet (no public
-			// IP, same LAN address) looks like a "new" IP.
 			if a != old && (old.pub == "" || a.pub != "") {
 				return a
 			}
@@ -702,8 +699,6 @@ var (
 	reConnSt = regexp.MustCompile(`<ConnectionStatus>(\d+)</ConnectionStatus>`)
 )
 
-// WanIP is the IP the operator gave the modem (often CGNAT 10.x), read from
-// /api/monitoring/status. Empty while the modem is not connected (901).
 func (h *Hilink) WanIP(ctx context.Context) string {
 	if h.session(ctx) != nil {
 		return ""
