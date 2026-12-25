@@ -462,11 +462,12 @@ function button(label, kind, fn) {
 	return E('button', { 'class': 'btn cbi-button cbi-button-' + kind + ' tt-cbtn', 'type': 'button', 'click': fn }, label);
 }
 function table(head, rows) {
-	return E('table', { 'class': 'table tt-table' }, [
+	return E('table', { 'class': 'table tt-table' + (head ? ' tt-cards' : '') }, [
 		head ? E('tr', { 'class': 'tr table-titles' }, head.map(function(h) { return E('th', { 'class': 'th left' }, h); })) : ''
 	].concat(rows.map(function(r) {
 		return E('tr', { 'class': 'tr' }, r.map(function(c, i) {
-			return E('td', { 'class': 'td left', 'width': (!head && i === 0) ? '33%' : null, 'data-title': head ? head[i] : null }, c);
+			var act = head && !head[i];
+			return E('td', { 'class': 'td left' + (act ? ' tt-act' : ''), 'width': (!head && i === 0) ? '33%' : null, 'data-title': head && head[i] ? head[i] : null }, c);
 		}));
 	})));
 }
@@ -2541,7 +2542,7 @@ return view.extend({
 		};
 		var radios = [ [ 'rule', 'Rule', 'Sites follow the rule list and groups below.' ], [ 'global', 'Global', 'Everything goes to one place. Rules and groups are kept, just not used.' ],
 			[ 'direct', 'Direct', 'Everything skips the tunnel and leaves through the modem. The tunnel stays connected.' ] ];
-		routeBox.appendChild(E('div', { 'class': 'tt-radio', 'role': 'radiogroup', 'aria-label': 'Routing' }, radios.map(function(o) {
+		routeBox.appendChild(E('div', { 'class': 'tt-route', 'role': 'radiogroup', 'aria-label': 'Routing' }, radios.map(function(o) {
 			return E('label', {}, [ E('input', { 'type': 'radio', 'name': 'tt-routing', 'value': o[0], 'checked': self.routing() === o[0] ? '' : null,
 				'change': function() { self.set('routing', o[0]); paintRoute(); } }), E('span', {}, [ E('strong', {}, o[1]), E('br'), E('span', { 'class': 'tt-muted' }, o[2]) ]) ]);
 		})));
@@ -2664,7 +2665,7 @@ return view.extend({
 			return [ E('strong', {}, name), TYPE[type] || type, E('span', { 'class': 'tt-muted' }, mem.map(function(m) { return self.memberLabel(m); }).join(' · ') || '—'), now, stat,
 				E('span', { 'class': 'tt-rb' }, [ button('Edit', 'edit', function() { self.groupDialog(id); }), button('Delete', 'remove', function() { self.deleteGroup(id); }) ]) ];
 		}));
-		t.classList.add('tt-gt');
+		t.classList.add('tt-gt', 'tt-gtab');
 		box.appendChild(t);
 	},
 

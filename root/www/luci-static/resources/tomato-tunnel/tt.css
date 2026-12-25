@@ -760,12 +760,12 @@ svg.tt-wm { background: transparent !important; }
 .tt-uset input { width: 7em !important; min-width: 0; }
 .tt-uset .cbi-button { margin: 0 0 1.45em !important; }
 .tt-ureset { margin: 0 0 1.75em auto; font-size: 13px; color: #d9363e !important; }
-.tt-radio { display: flex; flex-direction: column; gap: .55em; }
-.tt-radio label { display: flex; gap: .6em; align-items: flex-start; cursor: pointer; line-height: 1.4; }
-.tt-radio input { margin-top: .25em; }
+.tt-route { display: flex; flex-direction: column; gap: .55em; }
+.tt-route label { display: flex; gap: .6em; align-items: flex-start; cursor: pointer; line-height: 1.4; }
+.tt-route input { margin-top: .25em; }
 .tt-pause { border-left: 3px solid #d9a521; background: rgba(217, 165, 33, .1); padding: .6em .9em; margin: .8em 0 .2em; font-size: 13px; line-height: 1.5; }
 .tt-dim { opacity: .55; }
-@media (max-width: 860px) { .tt-radio label { min-height: 44px; } }
+@media (max-width: 860px) { .tt-route label { min-height: 44px; } }
 .tt-banner.tt-mid { display: flex; align-items: center; gap: 20px; padding: 0 28px; box-sizing: border-box; }
 .tt-banner.tt-mid .tt-bt, .tt-banner.tt-mid .tt-bv { position: relative; left: auto; right: auto; top: auto; bottom: auto; flex: none; }
 .tt-banner.tt-mid .tt-nym { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; justify-content: center; align-items: center; }
@@ -774,4 +774,20 @@ svg.tt-wm { background: transparent !important; }
 @media (max-width: 760px) {
 	.tt-banner.tt-mid { padding: 0 16px; gap: 10px; }
 	.tt-banner.tt-mid .tt-nym svg { height: 62px; }
+}
+@media (max-width: 1152px) {
+	.tt-cards { display: block !important; width: 100% !important; overflow: visible !important; }
+	.tt-cards .tr.table-titles { display: none !important; }
+	.tt-cards .tr { display: flex !important; flex-wrap: wrap !important; flex-direction: row !important; align-items: flex-start; border-top: 1px solid rgba(127, 127, 127, .3); }
+	.tt-cards .tr:first-child, .tt-cards .tr.table-titles + .tr { border-top: 0; }
+	.tt-cards .td { display: block !important; flex: 0 0 33.333% !important; max-width: 33.333%; width: auto !important; box-sizing: border-box; min-width: 0; padding: .4em .5em !important; border: 0 !important; text-align: start !important; }
+	.tt-cards .td[data-title]::before { content: attr(data-title) ":" !important; display: block !important; font-weight: bold; padding: 0 0 .15em !important; text-align: start; white-space: nowrap; }
+	.tt-cards .td.tt-act { flex: 0 0 100% !important; max-width: 100%; padding-top: .2em !important; }
+	.tt-cards .td.tt-act .tt-rb { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
+	.tt-cards .td.tt-act .tt-rb > * { margin: 0 !important; }
+	.tt-cards .td:has(.tt-su) { flex: 0 0 66.667% !important; max-width: 66.667%; }
+	.tt-cards .tt-su { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.tt-cards .tt-rt { white-space: nowrap; }
+	.tt-cards .td select { width: 100% !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box; }
+	.tt-gtab .td:nth-child(5) { flex-basis: 66.667% !important; max-width: 66.667%; }
 }

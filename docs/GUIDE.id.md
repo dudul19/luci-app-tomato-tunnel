@@ -57,8 +57,8 @@ opkg print-architecture  # OpenWrt 23.05 dan 24.10
 2. Pasang:
 
    ```sh
-   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.1_aarch64_generic.apk   # OpenWrt 25.x
-   opkg install /tmp/luci-app-tomato-tunnel_1.9.1_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
+   apk add --allow-untrusted /tmp/luci-app-tomato-tunnel_1.9.2_aarch64_generic.apk   # OpenWrt 25.x
+   opkg install /tmp/luci-app-tomato-tunnel_1.9.2_aarch64_generic.ipk                # OpenWrt 23.05 / 24.10
    ```
 
 3. Buka **Services › Tomato Tunnel**.
@@ -590,6 +590,7 @@ King3399 (RK3399, 2 GB), ImmortalWrt, mode TUN, rules mati, Speedtest by Ookla d
 | 1.8.2 | Unduhan rule-set lewat tunnel, Upload file untuk rule-set, import Clash dari file |
 | 1.9.0 | Xray bawaan (tanpa add-on, RAM sekitar 100 MB lebih hemat), Zashboard bawaan (menggantikan tab Connections), Site check di Dashboard, rule-set cuma butuh sepertiga RAM, update lebih aman, banner Happy New Year |
 | 1.9.1 | Proxy group (Select, Fastest, Fallback, grup bertingkat), routing Rule / Global / Direct, kartu grup dan ping DIRECT di Zashboard, Change IP terjadwal per menit, akun grup lebih cepat tersambung lagi setelah Change IP, banner Happy New Year baru |
+| 1.9.2 | Settings › Rules rapi di layar HP pada semua tema LuCI: pilihan Routing tidak menumpuk lagi, Groups, Rule list dan Rule-sets tampil sebagai kartu rapi dengan tombol satu baris |
 
 ---
 
